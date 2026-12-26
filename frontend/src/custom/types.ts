@@ -337,3 +337,23 @@ export function matchesStreamSearch(host: Stream, rawQuery: string, pages: Proxy
 	}
 	return matchesCommonMetaSearch(host, query, pages);
 }
+
+export interface BrandingConfig {
+	appTitle: string;
+	footerText: string;
+	defaultLocale: string;
+	hasCustomLogo: boolean;
+	logoUrl: string;
+	hasCustomLoginLogo: boolean;
+	loginLogoUrl: string;
+}
+
+export const DEFAULT_BRANDING: BrandingConfig = {
+	appTitle: "3TechNginx",
+	footerText: "3TechNginx",
+	defaultLocale: "tr",
+	hasCustomLogo: false,
+	logoUrl: "",
+	hasCustomLoginLogo: false,
+	loginLogoUrl: "",
+};

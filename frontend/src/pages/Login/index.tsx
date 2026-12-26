@@ -4,6 +4,8 @@ import Alert from "react-bootstrap/Alert";
 import { Button, LocalePicker, Page, ThemeSwitcher } from "src/components";
 import { useAuthState } from "src/context";
 import { useHealth } from "src/hooks";
+// [3TECH-CUSTOM] Dynamic branding logo & title
+import { useBranding } from "src/custom/useBranding";
 import { intl, T } from "src/locale";
 import { validateEmail, validateString } from "src/modules/Validations";
 import styles from "./index.module.css";
@@ -168,6 +170,7 @@ function LoginForm() {
 
 export default function Login() {
 	const { twoFactorChallenge } = useAuthState();
+	const { branding } = useBranding();
 	const health = useHealth();
 
 	const getVersion = () => {
@@ -182,12 +185,32 @@ export default function Login() {
 		<Page className="page page-center">
 			<div className="container container-tight py-4">
 				<div className="d-flex justify-content-between align-items-center mb-4 ps-4 pe-3">
-					{/* [3TECH-CUSTOM] 3TechNginx horizontal logo */}
-					<img
-						className={styles.logo}
-						src="/images/3tech/logo-horizontal.svg"
-						alt="3TechNginx"
-					/>
+					{/* [3TECH-CUSTOM] Dynamic branding logo */}
+					{branding.loginLogoUrl ? (
+						<img
+							className={styles.logo}
+							src={branding.loginLogoUrl}
+							alt={branding.appTitle}
+							style={{ maxHeight: "48px", objectFit: "contain" }}
+						/>
+					) : branding.logoUrl || branding.appTitle !== "3TechNginx" ? (
+						<div className="d-flex align-items-center gap-2">
+							<img
+								src={branding.logoUrl || "/images/3tech/logo-mark.svg"}
+								width={40}
+								height={40}
+								style={{ objectFit: "contain" }}
+								alt={branding.appTitle}
+							/>
+							<span className="h2 mb-0 fw-bold">{branding.appTitle}</span>
+						</div>
+					) : (
+						<img
+							className={styles.logo}
+							src="/images/3tech/logo-horizontal.svg"
+							alt={branding.appTitle}
+						/>
+					)}
 					<div className="d-flex align-items-center gap-1">
 						<LocalePicker />
 						<ThemeSwitcher />

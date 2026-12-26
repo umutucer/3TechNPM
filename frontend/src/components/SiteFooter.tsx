@@ -1,11 +1,14 @@
 import { useCheckVersion, useHealth } from "src/hooks";
 import { T } from "src/locale";
-// [3TECH-CUSTOM] Optional admin 1-click update trigger when webhook is configured
+// [3TECH-CUSTOM] Optional admin 1-click update trigger & dynamic branding
 import { UpdateTrigger } from "src/custom/UpdateTrigger";
+import { useBranding } from "src/custom/useBranding";
 
 export function SiteFooter() {
 	const health = useHealth();
 	const { data: versionData } = useCheckVersion();
+	const { branding } = useBranding();
+	const footerBrand = branding.footerText || "";
 
 	const getVersion = () => {
 		if (!health.data) {
@@ -35,8 +38,8 @@ export function SiteFooter() {
 					</div>
 					<div className="col-12 col-lg-auto mt-3 mt-lg-0">
 						<ul className="list-inline list-inline-dots mb-0">
-							{/* [3TECH-CUSTOM] 3TechNginx footer brand */}
-							<li className="list-inline-item fw-semibold">3TechNginx</li>
+							{/* [3TECH-CUSTOM] Dynamic branding footer label */}
+							{footerBrand ? <li className="list-inline-item fw-semibold">{footerBrand}</li> : null}
 							<li className="list-inline-item">
 								© 2026{" "}
 								<a href="https://jc21.com" rel="noreferrer" target="_blank" className="link-secondary">

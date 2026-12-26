@@ -6,6 +6,26 @@ const TABLE_NAME = "custom_alert_config";
 const DEFAULT_ROW_ID = "default";
 const ALERT_TIMEOUT_MS = 10000;
 const ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const TELEGRAM_TOKEN_RE = /^\d+:[A-Za-z0-9_-]+$/;
+
+const validateTelegramToken = (rawToken) => {
+	const token = typeof rawToken === "string" ? rawToken.trim() : "";
+	if (!token || !TELEGRAM_TOKEN_RE.test(token)) {
+		throw new errs.ValidationError("Invalid Telegram bot token format");
+	}
+	return token;
+};
+
+const readJsonSafe = async (res) => {
+	if (typeof res?.json !== "function") {
+		return null;
+	}
+	try {
+		return await res.json();
+	} catch {
+		return null;
+	}
+};
 
 const DEFAULT_CONFIG = {
 	enabled: false,
@@ -165,24 +185,30 @@ const createAlertsService = ({
 		const formattedText = `[3TechNginx - ${severity.toUpperCase()}] ${title}\n${message}`;
 
 		if (config.telegram_bot_token && config.telegram_chat_id) {
-			try {
-				const url = `https://api.telegram.org/bot${encodeURIComponent(config.telegram_bot_token)}/sendMessage`;
-				const res = await fetchImpl(url, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({
-						chat_id: config.telegram_chat_id,
-						text: formattedText,
-					}),
-					signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
-				});
-				results.push({
-					channel: "telegram",
-					ok: Boolean(res?.ok),
-					...(res?.ok ? {} : { error: `HTTP ${res?.status ?? "error"}` }),
-				});
-			} catch (err) {
-				results.push({ channel: "telegram", ok: false, error: err?.message || "network error" });
+			if (!TELEGRAM_TOKEN_RE.test(config.telegram_bot_token)) {
+				results.push({ channel: "telegram", ok: false, error: "Invalid Telegram bot token format" });
+			} else {
+				try {
+					const url = `https://api.telegram.org/bot${encodeURIComponent(config.telegram_bot_token)}/sendMessage`;
+					const res = await fetchImpl(url, {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							chat_id: config.telegram_chat_id,
+							text: formattedText,
+						}),
+						signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+					});
+					const body = await readJsonSafe(res);
+					const ok = Boolean(res?.ok && (body === null || body.ok !== false));
+					results.push({
+						channel: "telegram",
+						ok,
+						...(ok ? {} : { error: body?.description || `HTTP ${res?.status ?? "error"}` }),
+					});
+				} catch (err) {
+					results.push({ channel: "telegram", ok: false, error: err?.message || "network error" });
+				}
 			}
 		}
 
@@ -231,9 +257,81 @@ const createAlertsService = ({
 		return results;
 	};
 
-	const sendTest = async (access) => {
+	const discoverTelegramChats = async (access, data = {}) => {
 		await access.can("settings:update");
-		const config = await loadConfig();
+		const saved = await loadConfig();
+		const candidate =
+			typeof data?.telegram_bot_token === "string" && data.telegram_bot_token.trim()
+				? data.telegram_bot_token.trim()
+				: saved.telegram_bot_token;
+		const token = validateTelegramToken(candidate);
+		const baseUrl = `https://api.telegram.org/bot${encodeURIComponent(token)}`;
+
+		const meRes = await fetchImpl(`${baseUrl}/getMe`, {
+			method: "GET",
+			signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+		});
+		const meBody = await readJsonSafe(meRes);
+		if (!meRes?.ok || !meBody?.ok || !meBody?.result) {
+			throw new errs.ValidationError(meBody?.description || `Telegram API error (HTTP ${meRes?.status ?? "error"})`);
+		}
+
+		const updatesRes = await fetchImpl(`${baseUrl}/getUpdates?limit=50`, {
+			method: "GET",
+			signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+		});
+		const updatesBody = await readJsonSafe(updatesRes);
+		if (!updatesRes?.ok || (updatesBody !== null && updatesBody.ok === false)) {
+			throw new errs.ValidationError(
+				updatesBody?.description || `Telegram API error (HTTP ${updatesRes?.status ?? "error"})`,
+			);
+		}
+
+		const seen = new Set();
+		const chats = [];
+		const updates = Array.isArray(updatesBody?.result) ? updatesBody.result : [];
+		for (const u of updates) {
+			const chat =
+				u?.message?.chat ||
+				u?.edited_message?.chat ||
+				u?.channel_post?.chat ||
+				u?.edited_channel_post?.chat ||
+				u?.my_chat_member?.chat ||
+				u?.callback_query?.message?.chat;
+			if (!chat || typeof chat.id === "undefined" || chat.id === null) {
+				continue;
+			}
+			const id = String(chat.id);
+			if (seen.has(id)) {
+				continue;
+			}
+			seen.add(id);
+			const fullName = [chat.first_name, chat.last_name].filter(Boolean).join(" ").trim();
+			chats.push({
+				id,
+				type: chat.type || "private",
+				title: chat.title || fullName || chat.username || id,
+				username: chat.username || "",
+			});
+		}
+
+		return {
+			bot: {
+				id: meBody.result.id,
+				username: meBody.result.username || "",
+				first_name: meBody.result.first_name || "",
+			},
+			chats,
+		};
+	};
+
+	const sendTest = async (access, overrides = {}) => {
+		await access.can("settings:update");
+		const saved = await loadConfig();
+		const config =
+			overrides && typeof overrides === "object" && Object.keys(overrides).length > 0
+				? sanitizeConfig(overrides, saved)
+				: saved;
 		const results = await sendNotification(config, {
 			title: "Test Notification",
 			message: "3TechNginx alert channel is working.",
@@ -369,6 +467,7 @@ const createAlertsService = ({
 		getConfig,
 		updateConfig,
 		sendNotification,
+		discoverTelegramChats,
 		sendTest,
 		runCheck,
 		initTimer,
@@ -383,5 +482,5 @@ const alertsService = createAlertsService({
 	getRemoteVersion: async () => (await import("../internal/remote-version.js")).default,
 });
 
-export { DEFAULT_CONFIG, TABLE_NAME, createAlertsService, sanitizeConfig };
+export { DEFAULT_CONFIG, TABLE_NAME, createAlertsService, sanitizeConfig, validateTelegramToken };
 export default alertsService;

@@ -5,6 +5,8 @@ import { RawIntlProvider } from "react-intl";
 import { ToastContainer } from "react-toastify";
 import { AuthProvider, LocaleProvider, ThemeProvider } from "src/context";
 import { getLocale, intl, isRTLLocale } from "src/locale";
+// [3TECH-CUSTOM] Sync dynamic branding (title, favicon, default locale)
+import { BrandingSync } from "src/custom/useBranding";
 import Router from "src/Router.tsx";
 
 // Create a client
@@ -16,6 +18,8 @@ function App() {
 			<LocaleProvider>
 				<ThemeProvider>
 					<QueryClientProvider client={queryClient}>
+						{/* [3TECH-CUSTOM] Sync dynamic branding from backend */}
+						<BrandingSync />
 						<AuthProvider>
 							<EasyModal.Provider>
 								<Router />

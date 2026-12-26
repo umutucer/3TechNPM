@@ -2,12 +2,15 @@ import { IconLock, IconLogout, IconShieldLock, IconUser } from "@tabler/icons-re
 import { LocalePicker, NavLink, ThemeSwitcher } from "src/components";
 import { useAuthState } from "src/context";
 import { useUser } from "src/hooks";
+// [3TECH-CUSTOM] Dynamic branding logo & title
+import { useBranding } from "src/custom/useBranding";
 import { T } from "src/locale";
 import { showChangePasswordModal, showTwoFactorModal, showUserModal } from "src/modals";
 import styles from "./SiteHeader.module.css";
 
 export function SiteHeader() {
 	const { data: currentUser } = useUser("me");
+	const { branding } = useBranding();
 	const isAdmin = currentUser?.roles.includes("admin");
 	const { logout } = useAuthState();
 
@@ -29,15 +32,16 @@ export function SiteHeader() {
 					<NavLink to="/">
 						<div className={styles.logo}>
 							<img
-								src="/images/3tech/logo-mark.svg"
+								src={branding.logoUrl || "/images/3tech/logo-mark.svg"}
 								width={40}
 								height={40}
 								className="navbar-brand-image"
-								alt="3TechNginx"
+								style={{ objectFit: "contain" }}
+								alt={branding.appTitle}
 							/>
 						</div>
-						{/* [3TECH-CUSTOM] 3TechNginx branding */}
-						3TechNginx
+						{/* [3TECH-CUSTOM] Dynamic branding title */}
+						{branding.appTitle}
 					</NavLink>
 				</div>
 				<div className="navbar-nav flex-row order-md-last">

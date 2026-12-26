@@ -308,4 +308,69 @@ describe("alerts service", () => {
 		assert.ok(testRes.results.every((r) => r.ok));
 		assert.equal(calls.length, 3);
 	});
+
+	it("discovers unique Telegram chats, validates token format, and surfaces API error descriptions", async () => {
+		const svc = createAlertsService({
+			getDb: () => db,
+			getProxyHostModel: () => ({ query: () => ({ where: async () => [] }) }),
+			getCertificateModel: () => ({ query: () => ({ where: async () => [] }) }),
+			getHealthcheckService: () => ({ probeHost: async () => ({ reachable: true }) }),
+			getRemoteVersion: () => ({ get: async () => ({ update_available: false }) }),
+			fetchImpl: async (url) => {
+				if (url.endsWith("/getMe")) {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => ({ ok: true, result: { id: 999, username: "my3tech_bot", first_name: "3Tech" } }),
+					};
+				}
+				if (url.includes("/getUpdates")) {
+					return {
+						ok: true,
+						status: 200,
+						json: async () => ({
+							ok: true,
+							result: [
+								{ message: { chat: { id: 12345, type: "private", first_name: "Ada", username: "ada" } } },
+								{ message: { chat: { id: 12345, type: "private", first_name: "Ada", username: "ada" } } },
+								{ my_chat_member: { chat: { id: -100777, type: "supergroup", title: "Ops Alerts" } } },
+							],
+						}),
+					};
+				}
+				return {
+					ok: false,
+					status: 400,
+					json: async () => ({ ok: false, description: "Bad Request: chat not found" }),
+				};
+			},
+		});
+
+		const admin = makeAccess(["settings:update"], true);
+		const user = makeAccess([], false);
+
+		await assert.rejects(
+			() => svc.discoverTelegramChats(user, { telegram_bot_token: "123:abc" }),
+			/Permission Denied/,
+		);
+		await assert.rejects(
+			() => svc.discoverTelegramChats(admin, { telegram_bot_token: "../evil" }),
+			/Invalid Telegram bot token format/,
+		);
+
+		const discovered = await svc.discoverTelegramChats(admin, { telegram_bot_token: "123:abcDEF_9" });
+		assert.equal(discovered.bot.username, "my3tech_bot");
+		assert.equal(discovered.chats.length, 2);
+		assert.equal(discovered.chats[0].id, "12345");
+		assert.equal(discovered.chats[1].id, "-100777");
+		assert.equal(discovered.chats[1].title, "Ops Alerts");
+
+		const failedTest = await svc.sendTest(admin, {
+			telegram_bot_token: "123:abcDEF_9",
+			telegram_chat_id: "999999",
+		});
+		assert.equal(failedTest.results[0].channel, "telegram");
+		assert.equal(failedTest.results[0].ok, false);
+		assert.equal(failedTest.results[0].error, "Bad Request: chat not found");
+	});
 });

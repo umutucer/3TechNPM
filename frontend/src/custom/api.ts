@@ -3,6 +3,7 @@ import type {
 	AlertConfig,
 	BackupExportData,
 	BackupImportReport,
+	BrandingConfig,
 	ColoredIndex,
 	DockerDiscoveryResponse,
 	HostHealthResult,
@@ -127,8 +128,33 @@ export async function updateAlertConfig(payload: Partial<AlertConfig>): Promise<
 	return await api.put({ url: "/custom/alerts/config", data: payload });
 }
 
-export async function sendTestAlert(): Promise<{ results: Array<{ channel: string; ok: boolean; error?: string }> }> {
-	return await api.post({ url: "/custom/alerts/test", data: {} });
+export interface TelegramDiscoveredChat {
+	id: string;
+	type: string;
+	title: string;
+	username: string;
+}
+
+export interface TelegramDiscoveryResponse {
+	bot: {
+		id: number;
+		username: string;
+		firstName: string;
+	};
+	chats: TelegramDiscoveredChat[];
+}
+
+export async function discoverTelegramChats(telegramBotToken?: string): Promise<TelegramDiscoveryResponse> {
+	return await api.post({
+		url: "/custom/alerts/telegram/discover",
+		data: telegramBotToken?.trim() ? { telegramBotToken: telegramBotToken.trim() } : {},
+	});
+}
+
+export async function sendTestAlert(
+	overrides?: Partial<AlertConfig>,
+): Promise<{ results: Array<{ channel: string; ok: boolean; error?: string }> }> {
+	return await api.post({ url: "/custom/alerts/test", data: overrides ?? {} });
 }
 
 export async function runAlertCheckNow(): Promise<{
@@ -156,4 +182,32 @@ export async function triggerRemoteUpdate(requestedVersion?: string): Promise<Tr
 		url: "/custom/update/trigger",
 		data: requestedVersion ? { requestedVersion } : {},
 	});
+}
+
+export type BrandingAssetSlot = "logo" | "login-logo";
+
+export async function getBrandingConfig(): Promise<BrandingConfig> {
+	return await api.get({ url: "/custom/branding" });
+}
+
+export async function updateBrandingConfig(payload: {
+	appTitle?: string;
+	footerText?: string;
+	defaultLocale?: string;
+}): Promise<BrandingConfig> {
+	return await api.put({ url: "/custom/branding", data: payload });
+}
+
+export async function uploadBrandingAsset(slot: BrandingAssetSlot, file: File): Promise<BrandingConfig> {
+	const formData = new FormData();
+	formData.append("file", file);
+	return await api.post({ url: `/custom/branding/asset/${slot}`, data: formData });
+}
+
+export async function deleteBrandingAsset(slot: BrandingAssetSlot): Promise<BrandingConfig> {
+	return await api.del({ url: `/custom/branding/asset/${slot}` });
+}
+
+export async function resetBrandingConfig(): Promise<BrandingConfig> {
+	return await api.post({ url: "/custom/branding/reset", data: {} });
 }

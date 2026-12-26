@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { T } from "src/locale";
-// [3TECH-CUSTOM] Backup & Alerts settings tabs
+// [3TECH-CUSTOM] Backup, Alerts & Branding settings tabs
 import { AlertsSettingsPanel } from "src/custom/AlertsSettingsPanel";
 import { BackupSettingsPanel } from "src/custom/BackupSettingsPanel";
+import { BrandingSettingsPanel } from "src/custom/BrandingSettingsPanel";
 import { ct } from "src/custom/i18n";
 import DefaultSite from "./DefaultSite";
 
 export default function Layout() {
-	const [activeTab, setActiveTab] = useState<"default-site" | "backup" | "alerts">("default-site");
+	const [activeTab, setActiveTab] = useState<"default-site" | "branding" | "backup" | "alerts">("default-site");
 	// Taken from https://preview.tabler.io/settings.html
 	// Refer to that when updating this content
 
@@ -38,6 +39,16 @@ export default function Layout() {
 								</a>
 								<a
 									href="#"
+									className={`list-group-item list-group-item-action d-flex align-items-center ${activeTab === "branding" ? "active" : ""}`}
+									onClick={(e) => {
+										e.preventDefault();
+										setActiveTab("branding");
+									}}
+								>
+									{ct("settings.branding")}
+								</a>
+								<a
+									href="#"
 									className={`list-group-item list-group-item-action d-flex align-items-center ${activeTab === "backup" ? "active" : ""}`}
 									onClick={(e) => {
 										e.preventDefault();
@@ -61,6 +72,7 @@ export default function Layout() {
 					</div>
 					<div className="col-12 col-md-9 d-flex flex-column">
 						{activeTab === "default-site" ? <DefaultSite /> : null}
+						{activeTab === "branding" ? <BrandingSettingsPanel /> : null}
 						{activeTab === "backup" ? <BackupSettingsPanel /> : null}
 						{activeTab === "alerts" ? <AlertsSettingsPanel /> : null}
 					</div>

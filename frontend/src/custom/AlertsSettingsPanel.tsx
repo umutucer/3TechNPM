@@ -1,7 +1,15 @@
+import { IconBrandTelegram, IconCheck, IconEye, IconEyeOff, IconSearch } from "@tabler/icons-react";
 import { type FormEvent, useEffect, useState } from "react";
 import { Alert } from "react-bootstrap";
 import { Button, Loading } from "src/components";
-import { getAlertConfig, runAlertCheckNow, sendTestAlert, updateAlertConfig } from "./api";
+import {
+	discoverTelegramChats,
+	getAlertConfig,
+	runAlertCheckNow,
+	sendTestAlert,
+	type TelegramDiscoveryResponse,
+	updateAlertConfig,
+} from "./api";
 import { ct } from "./i18n";
 import type { AlertConfig } from "./types";
 
@@ -22,6 +30,9 @@ export function AlertsSettingsPanel() {
 	const [config, setConfig] = useState<AlertConfig>(INITIAL_CONFIG);
 	const [loading, setLoading] = useState(true);
 	const [busy, setBusy] = useState(false);
+	const [discovering, setDiscovering] = useState(false);
+	const [showToken, setShowToken] = useState(false);
+	const [tgDiscovery, setTgDiscovery] = useState<TelegramDiscoveryResponse | null>(null);
 	const [status, setStatus] = useState<{ type: "success" | "danger" | "info"; text: string } | null>(null);
 
 	useEffect(() => {
@@ -62,11 +73,34 @@ export function AlertsSettingsPanel() {
 		}
 	};
 
+	const handleDiscoverTelegram = async () => {
+		if (!config.telegramBotToken.trim()) {
+			setStatus({ type: "danger", text: ct("alerts.telegramTokenRequired") });
+			return;
+		}
+		setDiscovering(true);
+		setStatus(null);
+		try {
+			const res = await discoverTelegramChats(config.telegramBotToken);
+			setTgDiscovery(res);
+		} catch (err: any) {
+			setTgDiscovery(null);
+			setStatus({ type: "danger", text: err?.message || "Telegram discovery failed" });
+		} finally {
+			setDiscovering(false);
+		}
+	};
+
 	const handleTest = async () => {
 		setBusy(true);
 		setStatus(null);
 		try {
-			const res = await sendTestAlert();
+			const res = await sendTestAlert({
+				telegramBotToken: config.telegramBotToken,
+				telegramChatId: config.telegramChatId,
+				discordWebhookUrl: config.discordWebhookUrl,
+				genericWebhookUrl: config.genericWebhookUrl,
+			});
 			const summary = res.results.map((r) => `${r.channel}: ${r.ok ? "OK" : r.error}`).join(" | ");
 			const allOk = res.results.every((r) => r.ok);
 			setStatus({ type: allOk ? "success" : "danger", text: summary });
@@ -120,31 +154,112 @@ export function AlertsSettingsPanel() {
 				</label>
 			</div>
 
+			<div className="card mb-3">
+				<div className="card-body p-3">
+					<h4 className="card-title d-flex align-items-center gap-2 mb-1">
+						<IconBrandTelegram size={18} className="text-azure" />
+						<span>{ct("alerts.telegramSection")}</span>
+					</h4>
+					<p className="small text-muted mb-3">{ct("alerts.telegramGuide")}</p>
+					<div className="row g-3">
+						<div className="col-md-6">
+							<label className="form-label" htmlFor="alert-tg-token">
+								{ct("alerts.telegramToken")}
+							</label>
+							<div className="input-group">
+								<input
+									id="alert-tg-token"
+									type={showToken ? "text" : "password"}
+									className="form-control font-monospace"
+									autoComplete="off"
+									placeholder={ct("alerts.telegramTokenPlaceholder")}
+									value={config.telegramBotToken}
+									onChange={(e) => setConfig({ ...config, telegramBotToken: e.target.value })}
+								/>
+								<button
+									type="button"
+									className="btn btn-outline-secondary"
+									title={showToken ? ct("alerts.telegramHideToken") : ct("alerts.telegramShowToken")}
+									aria-label={
+										showToken ? ct("alerts.telegramHideToken") : ct("alerts.telegramShowToken")
+									}
+									onClick={() => setShowToken((prev) => !prev)}
+								>
+									{showToken ? <IconEyeOff size={16} /> : <IconEye size={16} />}
+								</button>
+							</div>
+						</div>
+						<div className="col-md-6">
+							<label className="form-label" htmlFor="alert-tg-chat">
+								{ct("alerts.telegramChat")}
+							</label>
+							<div className="input-group">
+								<input
+									id="alert-tg-chat"
+									type="text"
+									className="form-control font-monospace"
+									placeholder={ct("alerts.telegramChatPlaceholder")}
+									value={config.telegramChatId}
+									onChange={(e) => setConfig({ ...config, telegramChatId: e.target.value })}
+								/>
+								<Button
+									type="button"
+									className="btn-outline-primary d-inline-flex align-items-center gap-1"
+									isLoading={discovering}
+									disabled={busy || discovering}
+									onClick={handleDiscoverTelegram}
+								>
+									<IconSearch size={15} />
+									<span>{ct("alerts.telegramDiscover")}</span>
+								</Button>
+							</div>
+						</div>
+					</div>
+
+					{tgDiscovery ? (
+						<div className="mt-3 pt-2 border-top">
+							<div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+								<span className="badge bg-lime-lt text-lime d-inline-flex align-items-center gap-1">
+									<IconCheck size={14} />
+									{ct("alerts.telegramBotVerified", {
+										username: tgDiscovery.bot.username || tgDiscovery.bot.firstName,
+									})}
+								</span>
+							</div>
+							{tgDiscovery.chats.length === 0 ? (
+								<div className="small text-muted">
+									{ct("alerts.telegramNoChats", {
+										username: tgDiscovery.bot.username || tgDiscovery.bot.firstName,
+									})}
+								</div>
+							) : (
+								<div>
+									<div className="small text-muted mb-1">{ct("alerts.telegramPickChat")}</div>
+									<div className="d-flex flex-wrap gap-2">
+										{tgDiscovery.chats.map((chat) => {
+											const isSelected = config.telegramChatId === chat.id;
+											return (
+												<button
+													key={chat.id}
+													type="button"
+													className={`btn btn-sm d-inline-flex align-items-center gap-2 ${isSelected ? "btn-lime" : "btn-outline-secondary"}`}
+													onClick={() => setConfig({ ...config, telegramChatId: chat.id })}
+												>
+													<span className="fw-medium">{chat.title}</span>
+													<span className="badge bg-secondary-lt">{chat.type}</span>
+													<span className="font-monospace small">{chat.id}</span>
+												</button>
+											);
+										})}
+									</div>
+								</div>
+							)}
+						</div>
+					) : null}
+				</div>
+			</div>
+
 			<div className="row g-3 mb-3">
-				<div className="col-md-6">
-					<label className="form-label" htmlFor="alert-tg-token">
-						{ct("alerts.telegramToken")}
-					</label>
-					<input
-						id="alert-tg-token"
-						type="password"
-						className="form-control"
-						value={config.telegramBotToken}
-						onChange={(e) => setConfig({ ...config, telegramBotToken: e.target.value })}
-					/>
-				</div>
-				<div className="col-md-6">
-					<label className="form-label" htmlFor="alert-tg-chat">
-						{ct("alerts.telegramChat")}
-					</label>
-					<input
-						id="alert-tg-chat"
-						type="text"
-						className="form-control"
-						value={config.telegramChatId}
-						onChange={(e) => setConfig({ ...config, telegramChatId: e.target.value })}
-					/>
-				</div>
 				<div className="col-md-6">
 					<label className="form-label" htmlFor="alert-discord">
 						{ct("alerts.discordWebhook")}

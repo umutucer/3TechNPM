@@ -1,8 +1,10 @@
 import express from "express";
+import errs from "../lib/error.js";
 import jwtdecode from "../lib/express/jwt-decode.js";
 import { debug, express as logger } from "../logger.js";
 import alerts from "./alerts.js";
 import backup from "./backup.js";
+import branding from "./branding.js";
 import dockerDiscovery from "./docker-discovery.js";
 import healthcheck from "./healthcheck.js";
 import proxyOps from "./proxy-ops.js";
@@ -236,8 +238,18 @@ router
 	.options((_, res) => res.sendStatus(204))
 	.all(jwtdecode())
 	.post(
-		wrap(async (_, res) => {
-			res.status(200).send(await alerts.sendTest(res.locals.access));
+		wrap(async (req, res) => {
+			res.status(200).send(await alerts.sendTest(res.locals.access, req.body));
+		}),
+	);
+
+router
+	.route("/alerts/telegram/discover")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.post(
+		wrap(async (req, res) => {
+			res.status(200).send(await alerts.discoverTelegramChats(res.locals.access, req.body));
 		}),
 	);
 
@@ -271,6 +283,70 @@ router
 	.post(
 		wrap(async (req, res) => {
 			res.status(200).send(await updater.trigger(res.locals.access, req.body));
+		}),
+	);
+
+/**
+ * Dynamic Branding & Custom Logos
+ */
+router
+	.route("/branding")
+	.options((_, res) => res.sendStatus(204))
+	.get(
+		wrap(async (_, res) => {
+			res.status(200).send(await branding.getPublicConfig());
+		}),
+	)
+	.put(
+		jwtdecode(),
+		wrap(async (req, res) => {
+			res.status(200).send(await branding.updateConfig(res.locals.access, req.body));
+		}),
+	);
+
+router
+	.route("/branding/reset")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.post(
+		wrap(async (_, res) => {
+			res.status(200).send(await branding.resetConfig(res.locals.access));
+		}),
+	);
+
+router
+	.route("/branding/asset/:slot")
+	.options((_, res) => res.sendStatus(204))
+	.get(
+		wrap(async (req, res) => {
+			const asset = await branding.getAsset(req.params.slot);
+			if (!asset) {
+				res.status(404).send({ error: { code: 404, message: "Branding asset not found" } });
+				return;
+			}
+			res.set({
+				"Content-Type": asset.mime,
+				"X-Content-Type-Options": "nosniff",
+				"Content-Security-Policy": "default-src 'none'; sandbox",
+				"Cache-Control": "public, max-age=300",
+			});
+			res.sendFile(asset.filePath);
+		}),
+	)
+	.post(
+		jwtdecode(),
+		wrap(async (req, res) => {
+			const file = req.files?.file;
+			if (!file) {
+				throw new errs.ValidationError("Missing logo file");
+			}
+			res.status(200).send(await branding.uploadAsset(res.locals.access, req.params.slot, file));
+		}),
+	)
+	.delete(
+		jwtdecode(),
+		wrap(async (req, res) => {
+			res.status(200).send(await branding.deleteAsset(res.locals.access, req.params.slot));
 		}),
 	);
 
