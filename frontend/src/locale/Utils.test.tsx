@@ -118,6 +118,16 @@ describe("formatDateTime Estonian locale", () => {
 	});
 });
 
+describe("formatDateTime Turkish locale", () => {
+	it("uses 24-hour clock for tr and tr-TR", () => {
+		const value = "2024-06-15T15:30:00.000Z";
+		for (const locale of ["tr", "tr-TR"]) {
+			const text = formatDateTime(value, locale);
+			expect(text.toLowerCase()).not.toMatch(/\b(am|pm|öö|ös)\b/);
+		}
+	});
+});
+
 describe("formatDateTime Vietnamese locale", () => {
 	it("uses 24-hour clock for vi and vi-VN", () => {
 		const value = "2024-06-15T15:30:00.000Z";

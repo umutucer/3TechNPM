@@ -182,10 +182,11 @@ export default function Login() {
 		<Page className="page page-center">
 			<div className="container container-tight py-4">
 				<div className="d-flex justify-content-between align-items-center mb-4 ps-4 pe-3">
+					{/* [3TECH-CUSTOM] 3TechNginx horizontal logo */}
 					<img
 						className={styles.logo}
-						src="/images/logo-text-horizontal-grey.png"
-						alt="Nginx Proxy Manager"
+						src="/images/3tech/logo-horizontal.svg"
+						alt="3TechNginx"
 					/>
 					<div className="d-flex align-items-center gap-1">
 						<LocalePicker />

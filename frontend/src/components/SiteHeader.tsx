@@ -25,19 +25,19 @@ export function SiteHeader() {
 				>
 					<span className="navbar-toggler-icon" />
 				</button>
-				<div className="navbar-brand navbar-brand-autodark pe-0 pe-md-3">
+				<div className="navbar-brand pe-0 pe-md-3">
 					<NavLink to="/">
 						<div className={styles.logo}>
 							<img
-								src="/images/logo-no-text.svg"
+								src="/images/3tech/logo-mark.svg"
 								width={40}
 								height={40}
 								className="navbar-brand-image"
-								alt="Logo"
+								alt="3TechNginx"
 							/>
 						</div>
-						{/* [3TECH-CUSTOM] 3TechNPM branding */}
-						3TechNPM
+						{/* [3TECH-CUSTOM] 3TechNginx branding */}
+						3TechNginx
 					</NavLink>
 				</div>
 				<div className="navbar-nav flex-row order-md-last">

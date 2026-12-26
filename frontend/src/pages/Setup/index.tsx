@@ -66,10 +66,11 @@ export default function Setup() {
 			</div>
 			<div className="container container-tight py-4">
 				<div className="text-center mb-4">
+					{/* [3TECH-CUSTOM] 3TechNginx horizontal logo */}
 					<img
 						className={styles.logo}
-						src="/images/logo-text-horizontal-grey.png"
-						alt="Nginx Proxy Manager"
+						src="/images/3tech/logo-horizontal.svg"
+						alt="3TechNginx"
 					/>
 				</div>
 				<div className="card card-md">

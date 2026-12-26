@@ -22,10 +22,12 @@ const parseDate = (value: string | number): Date | null => {
 
 const DATE_LOCALE_BY_LANG: Record<string, string> = {
 	et: "et-EE",
+	tr: "tr-TR",
 };
 
 const HOUR_CYCLE_BY_LANG: Record<string, "h12" | "h23"> = {
 	et: "h23",
+	tr: "h23",
 	vi: "h23",
 };
 

@@ -14,14 +14,27 @@ COMMIT="$(git rev-parse --short HEAD)"
 DATE="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 
 echo "==> Building ${IMAGE_NAME} (version: ${VERSION}, commit: ${COMMIT})..."
-docker build \
-	-f Dockerfile.3tech \
-	--build-arg BUILD_VERSION="${VERSION}-3tech" \
-	--build-arg BUILD_COMMIT="${COMMIT}" \
-	--build-arg BUILD_DATE="${DATE}" \
-	-t "${IMAGE_NAME}" \
-	.
+if [[ -n "${PLATFORMS:-}" ]]; then
+	echo "==> Multi-arch buildx push for platforms: ${PLATFORMS}"
+	docker buildx build \
+		-f Dockerfile.3tech \
+		--platform "${PLATFORMS}" \
+		--build-arg BUILD_VERSION="${VERSION}-3tech" \
+		--build-arg BUILD_COMMIT="${COMMIT}" \
+		--build-arg BUILD_DATE="${DATE}" \
+		-t "${IMAGE_NAME}" \
+		--push \
+		.
+else
+	docker build \
+		-f Dockerfile.3tech \
+		--build-arg BUILD_VERSION="${VERSION}-3tech" \
+		--build-arg BUILD_COMMIT="${COMMIT}" \
+		--build-arg BUILD_DATE="${DATE}" \
+		-t "${IMAGE_NAME}" \
+		.
 
-echo "==> Pushing ${IMAGE_NAME}..."
-docker push "${IMAGE_NAME}"
+	echo "==> Pushing ${IMAGE_NAME}..."
+	docker push "${IMAGE_NAME}"
+fi
 echo "==> Done: ${IMAGE_NAME}"

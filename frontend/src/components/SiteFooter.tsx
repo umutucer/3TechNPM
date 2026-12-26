@@ -35,6 +35,8 @@ export function SiteFooter() {
 					</div>
 					<div className="col-12 col-lg-auto mt-3 mt-lg-0">
 						<ul className="list-inline list-inline-dots mb-0">
+							{/* [3TECH-CUSTOM] 3TechNginx footer brand */}
+							<li className="list-inline-item fw-semibold">3TechNginx</li>
 							<li className="list-inline-item">
 								© 2026{" "}
 								<a href="https://jc21.com" rel="noreferrer" target="_blank" className="link-secondary">
