@@ -28,6 +28,19 @@ const mockSendTestAlert = vi.fn().mockResolvedValue({
 });
 const mockUpdateAlertConfig = vi.fn().mockImplementation(async (cfg) => cfg);
 const mockRunAlertCheckNow = vi.fn().mockResolvedValue({ findings: [], sent: [] });
+const mockGetAlertHistory = vi.fn().mockResolvedValue([
+	{
+		id: "h1",
+		alertKey: "recovered:down:1",
+		severity: "recovery",
+		title: "Recovered: Upstream Target Unreachable",
+		message: "pos.3teknoloji.tr is back up",
+		channels: [{ channel: "telegram", ok: true }],
+		ok: true,
+		createdOn: "2026-12-26T10:00:00.000Z",
+	},
+]);
+const mockClearAlertHistory = vi.fn().mockResolvedValue({ cleared: true });
 
 vi.mock("src/components", () => ({
 	Button: ({
@@ -49,6 +62,8 @@ vi.mock("./api", () => ({
 	sendTestAlert: (overrides?: Record<string, any>) => mockSendTestAlert(overrides),
 	updateAlertConfig: (cfg: Record<string, any>) => mockUpdateAlertConfig(cfg),
 	runAlertCheckNow: () => mockRunAlertCheckNow(),
+	getAlertHistory: () => mockGetAlertHistory(),
+	clearAlertHistory: () => mockClearAlertHistory(),
 }));
 
 afterEach(() => {
@@ -83,6 +98,13 @@ describe("AlertsSettingsPanel Telegram setup", () => {
 				genericWebhookUrl: "",
 			});
 			expect(screen.getByText("telegram: OK")).toBeVisible();
+			expect(screen.getByText("Recovered: Upstream Target Unreachable")).toBeVisible();
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: "Clear History" }));
+		await waitFor(() => {
+			expect(mockClearAlertHistory).toHaveBeenCalledTimes(1);
+			expect(screen.getByText("Alert history cleared.")).toBeVisible();
 		});
 	});
 });

@@ -1,15 +1,21 @@
 import * as api from "src/api/backend/base";
 import type {
 	AlertConfig,
+	AlertHistoryItem,
 	BackupExportData,
+	BackupFileItem,
 	BackupImportReport,
+	BackupScheduleConfig,
 	BrandingConfig,
 	ColoredIndex,
 	DockerDiscoveryResponse,
 	HostHealthResult,
+	HostLiveLogsResponse,
+	HostNginxConfigResponse,
 	HostTrafficDetails,
 	HostTrafficSummary,
 	IndexSummary,
+	NginxTestResponse,
 	ProxyPage,
 } from "./types";
 
@@ -210,4 +216,64 @@ export async function deleteBrandingAsset(slot: BrandingAssetSlot): Promise<Bran
 
 export async function resetBrandingConfig(): Promise<BrandingConfig> {
 	return await api.post({ url: "/custom/branding/reset", data: {} });
+}
+
+export async function getAlertHistory(limit = 50): Promise<AlertHistoryItem[]> {
+	return await api.get({ url: "/custom/alerts/history", params: { limit } });
+}
+
+export async function clearAlertHistory(): Promise<{ cleared: boolean }> {
+	return await api.del({ url: "/custom/alerts/history" });
+}
+
+export async function getBackupSchedule(): Promise<BackupScheduleConfig> {
+	return await api.get({ url: "/custom/backup/schedule" });
+}
+
+export async function updateBackupSchedule(payload: Partial<BackupScheduleConfig>): Promise<BackupScheduleConfig> {
+	return await api.put({ url: "/custom/backup/schedule", data: payload });
+}
+
+export async function runScheduledBackupNow(): Promise<{
+	file: string;
+	size: number;
+	telegramSent: boolean;
+	telegramError: string;
+	schedule: BackupScheduleConfig;
+}> {
+	return await api.post({ url: "/custom/backup/schedule/run", data: {} });
+}
+
+export async function getBackupFiles(): Promise<BackupFileItem[]> {
+	return await api.get({ url: "/custom/backup/files" });
+}
+
+export async function downloadScheduledBackupFile(name: string): Promise<void> {
+	await api.download({ url: `/custom/backup/files/${encodeURIComponent(name)}` }, name);
+}
+
+export async function deleteScheduledBackupFile(name: string): Promise<{ deleted: boolean; name: string }> {
+	return await api.del({ url: `/custom/backup/files/${encodeURIComponent(name)}` });
+}
+
+export async function setHostMaintenanceMode(
+	hostId: number,
+	payload: { enabled: boolean; message?: string },
+): Promise<Record<string, any>> {
+	return await api.post({ url: `/custom/proxy-hosts/${hostId}/maintenance`, data: payload });
+}
+
+export async function getHostLiveLogs(
+	hostId: number,
+	params: { type?: "access" | "error"; filter?: "all" | "4xx" | "5xx" | "errors"; lines?: number; q?: string },
+): Promise<HostLiveLogsResponse> {
+	return await api.get({ url: `/custom/proxy-hosts/${hostId}/live-logs`, params });
+}
+
+export async function getHostNginxConfig(hostId: number): Promise<HostNginxConfigResponse> {
+	return await api.get({ url: `/custom/proxy-hosts/${hostId}/nginx-config` });
+}
+
+export async function testNginxConfig(): Promise<NginxTestResponse> {
+	return await api.post({ url: "/custom/nginx/test", data: {} });
 }

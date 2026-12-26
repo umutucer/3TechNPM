@@ -7,8 +7,10 @@ import backup from "./backup.js";
 import branding from "./branding.js";
 import dockerDiscovery from "./docker-discovery.js";
 import healthcheck from "./healthcheck.js";
+import hostOps from "./host-ops.js";
 import proxyOps from "./proxy-ops.js";
 import proxyPages from "./proxy-pages.js";
+import scheduledBackup from "./scheduled-backup.js";
 import traffic from "./traffic.js";
 import updater from "./updater.js";
 
@@ -203,6 +205,112 @@ router
 	);
 
 /**
+ * Scheduled Backups (disk + optional Telegram sendDocument)
+ */
+router
+	.route("/backup/schedule")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.get(
+		wrap(async (_, res) => {
+			res.status(200).send(await scheduledBackup.getSchedule(res.locals.access));
+		}),
+	)
+	.put(
+		wrap(async (req, res) => {
+			res.status(200).send(await scheduledBackup.updateSchedule(res.locals.access, req.body));
+		}),
+	);
+
+router
+	.route("/backup/schedule/run")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.post(
+		wrap(async (_, res) => {
+			res.status(200).send(await scheduledBackup.runBackupNow(res.locals.access));
+		}),
+	);
+
+router
+	.route("/backup/files")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.get(
+		wrap(async (_, res) => {
+			res.status(200).send(await scheduledBackup.listFiles(res.locals.access));
+		}),
+	);
+
+router
+	.route("/backup/files/:name")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.get(
+		wrap(async (req, res) => {
+			const file = await scheduledBackup.getFilePath(res.locals.access, req.params.name);
+			if (!file) {
+				res.status(404).send({ error: { code: 404, message: "Backup file not found" } });
+				return;
+			}
+			res.set({
+				"Content-Type": "application/json",
+				"Content-Disposition": `attachment; filename="${file.name}"`,
+				"X-Content-Type-Options": "nosniff",
+			});
+			res.sendFile(file.filePath);
+		}),
+	)
+	.delete(
+		wrap(async (req, res) => {
+			res.status(200).send(await scheduledBackup.deleteFile(res.locals.access, req.params.name));
+		}),
+	);
+
+/**
+ * Host Maintenance Mode, Live Logs, Nginx .conf Preview & Test
+ */
+router
+	.route("/proxy-hosts/:host_id/maintenance")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.post(
+		wrap(async (req, res) => {
+			res.status(200).send(await hostOps.setMaintenanceMode(res.locals.access, req.params.host_id, req.body));
+		}),
+	);
+
+router
+	.route("/proxy-hosts/:host_id/live-logs")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.get(
+		wrap(async (req, res) => {
+			res.status(200).send(await hostOps.getHostLogs(res.locals.access, req.params.host_id, req.query));
+		}),
+	);
+
+router
+	.route("/proxy-hosts/:host_id/nginx-config")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.get(
+		wrap(async (req, res) => {
+			res.status(200).send(await hostOps.getHostConfig(res.locals.access, req.params.host_id));
+		}),
+	);
+
+router
+	.route("/nginx/test")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.post(
+		wrap(async (_, res) => {
+			res.status(200).send(await hostOps.testNginxConfig(res.locals.access));
+		}),
+	);
+
+/**
  * Optional Docker Target Discovery
  */
 router
@@ -260,6 +368,21 @@ router
 	.post(
 		wrap(async (_, res) => {
 			res.status(200).send(await alerts.runCheck(res.locals.access, { force: true }));
+		}),
+	);
+
+router
+	.route("/alerts/history")
+	.options((_, res) => res.sendStatus(204))
+	.all(jwtdecode())
+	.get(
+		wrap(async (req, res) => {
+			res.status(200).send(await alerts.getHistory(res.locals.access, { limit: req.query.limit }));
+		}),
+	)
+	.delete(
+		wrap(async (_, res) => {
+			res.status(200).send(await alerts.clearHistory(res.locals.access));
 		}),
 	);
 

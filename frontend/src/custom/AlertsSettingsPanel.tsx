@@ -1,17 +1,19 @@
-import { IconBrandTelegram, IconCheck, IconEye, IconEyeOff, IconSearch } from "@tabler/icons-react";
-import { type FormEvent, useEffect, useState } from "react";
+import { IconBrandTelegram, IconCheck, IconEye, IconEyeOff, IconRefresh, IconSearch, IconTrash } from "@tabler/icons-react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { Alert } from "react-bootstrap";
 import { Button, Loading } from "src/components";
 import {
+	clearAlertHistory,
 	discoverTelegramChats,
 	getAlertConfig,
+	getAlertHistory,
 	runAlertCheckNow,
 	sendTestAlert,
 	type TelegramDiscoveryResponse,
 	updateAlertConfig,
 } from "./api";
 import { ct } from "./i18n";
-import type { AlertConfig } from "./types";
+import type { AlertConfig, AlertHistoryItem } from "./types";
 
 const INITIAL_CONFIG: AlertConfig = {
 	enabled: false,
@@ -24,6 +26,14 @@ const INITIAL_CONFIG: AlertConfig = {
 	notifyNginxError: true,
 	notifyNewVersion: true,
 	checkIntervalMinutes: 30,
+	telegramCommandsEnabled: false,
+};
+
+const SEVERITY_BADGE_CLASS: Record<string, string> = {
+	recovery: "bg-lime-lt text-lime",
+	critical: "bg-red-lt text-red",
+	warning: "bg-amber-lt text-amber",
+	info: "bg-azure-lt text-azure",
 };
 
 export function AlertsSettingsPanel() {
@@ -33,7 +43,21 @@ export function AlertsSettingsPanel() {
 	const [discovering, setDiscovering] = useState(false);
 	const [showToken, setShowToken] = useState(false);
 	const [tgDiscovery, setTgDiscovery] = useState<TelegramDiscoveryResponse | null>(null);
+	const [history, setHistory] = useState<AlertHistoryItem[]>([]);
+	const [historyLoading, setHistoryLoading] = useState(false);
 	const [status, setStatus] = useState<{ type: "success" | "danger" | "info"; text: string } | null>(null);
+
+	const loadHistory = useCallback(async () => {
+		setHistoryLoading(true);
+		try {
+			const rows = await getAlertHistory(50);
+			setHistory(Array.isArray(rows) ? rows : []);
+		} catch {
+			// Ignore transient load error
+		} finally {
+			setHistoryLoading(false);
+		}
+	}, []);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -53,10 +77,11 @@ export function AlertsSettingsPanel() {
 					setLoading(false);
 				}
 			});
+		loadHistory();
 		return () => {
 			cancelled = true;
 		};
-	}, []);
+	}, [loadHistory]);
 
 	const handleSave = async (e: FormEvent) => {
 		e.preventDefault();
@@ -104,6 +129,7 @@ export function AlertsSettingsPanel() {
 			const summary = res.results.map((r) => `${r.channel}: ${r.ok ? "OK" : r.error}`).join(" | ");
 			const allOk = res.results.every((r) => r.ok);
 			setStatus({ type: allOk ? "success" : "danger", text: summary });
+			loadHistory();
 		} catch (err: any) {
 			setStatus({ type: "danger", text: err?.message || "Test failed" });
 		} finally {
@@ -120,6 +146,7 @@ export function AlertsSettingsPanel() {
 				type: res.findings.length > 0 ? "info" : "success",
 				text: ct("alerts.findings", { count: res.findings.length }),
 			});
+			loadHistory();
 		} catch (err: any) {
 			setStatus({ type: "danger", text: err?.message || "Check failed" });
 		} finally {
@@ -256,6 +283,18 @@ export function AlertsSettingsPanel() {
 							)}
 						</div>
 					) : null}
+					<div className="mt-3 pt-2 border-top">
+						<label className="form-check form-switch mb-0">
+							<input
+								type="checkbox"
+								className="form-check-input"
+								checked={Boolean(config.telegramCommandsEnabled)}
+								onChange={(e) => setConfig({ ...config, telegramCommandsEnabled: e.target.checked })}
+							/>
+							<span className="form-check-label">{ct("alerts.telegramCommands")}</span>
+						</label>
+						<div className="small text-muted ms-5">{ct("alerts.telegramCommandsHint")}</div>
+					</div>
 				</div>
 			</div>
 
@@ -350,7 +389,7 @@ export function AlertsSettingsPanel() {
 				</label>
 			</div>
 
-			<div className="d-flex flex-wrap gap-2">
+			<div className="d-flex flex-wrap gap-2 mb-4">
 				<Button type="submit" className="btn-teal" isLoading={busy} disabled={busy}>
 					{ct("alerts.save")}
 				</Button>
@@ -360,6 +399,84 @@ export function AlertsSettingsPanel() {
 				<Button type="button" disabled={busy} onClick={handleRunCheck}>
 					{ct("alerts.runCheck")}
 				</Button>
+			</div>
+
+			<div className="card">
+				<div className="card-header d-flex align-items-center justify-content-between py-2">
+					<h4 className="card-title mb-0">{ct("alerts.historyTitle")}</h4>
+					<div className="d-flex gap-2">
+						<Button
+							type="button"
+							className="btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
+							disabled={historyLoading}
+							onClick={loadHistory}
+						>
+							<IconRefresh size={14} />
+							<span>{ct("alerts.historyRefresh")}</span>
+						</Button>
+						{history.length > 0 ? (
+							<Button
+								type="button"
+								className="btn-sm btn-outline-danger d-inline-flex align-items-center gap-1"
+								disabled={historyLoading}
+								onClick={async () => {
+									await clearAlertHistory();
+									setHistory([]);
+									setStatus({ type: "success", text: ct("alerts.historyCleared") });
+								}}
+							>
+								<IconTrash size={14} />
+								<span>{ct("alerts.historyClear")}</span>
+							</Button>
+						) : null}
+					</div>
+				</div>
+				{history.length === 0 ? (
+					<div className="card-body text-muted small py-3">{ct("alerts.historyEmpty")}</div>
+				) : (
+					<div className="table-responsive">
+						<table className="table table-sm table-vcenter card-table mb-0">
+							<thead>
+								<tr>
+									<th>Seviye</th>
+									<th>Başlık / Mesaj</th>
+									<th>Kanallar</th>
+									<th className="text-nowrap">Tarih</th>
+								</tr>
+							</thead>
+							<tbody>
+								{history.map((item) => (
+									<tr key={item.id}>
+										<td>
+											<span
+												className={`badge text-uppercase ${SEVERITY_BADGE_CLASS[item.severity] || "bg-secondary-lt"}`}
+											>
+												{item.severity}
+											</span>
+										</td>
+										<td>
+											<div className="fw-medium small">{item.title}</div>
+											<div className="text-muted small">{item.message}</div>
+										</td>
+										<td className="small font-monospace">
+											{item.channels.map((ch) => (
+												<span
+													key={`${item.id}-${ch.channel}`}
+													className={`badge me-1 ${ch.ok ? "bg-lime-lt text-lime" : "bg-red-lt text-red"}`}
+												>
+													{ch.channel}: {ch.ok ? "OK" : ch.error || "ERR"}
+												</span>
+											))}
+										</td>
+										<td className="small text-muted text-nowrap">
+											{new Date(item.createdOn).toLocaleString()}
+										</td>
+									</tr>
+								))}
+							</tbody>
+						</table>
+					</div>
+				)}
 			</div>
 		</form>
 	);

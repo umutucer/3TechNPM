@@ -78,6 +78,53 @@ export interface AlertConfig {
 	notifyNginxError: boolean;
 	notifyNewVersion: boolean;
 	checkIntervalMinutes: number;
+	telegramCommandsEnabled?: boolean;
+}
+
+export interface AlertHistoryItem {
+	id: string;
+	alertKey: string;
+	severity: string;
+	title: string;
+	message: string;
+	channels: Array<{ channel: string; ok: boolean; error?: string }>;
+	ok: boolean;
+	createdOn: string;
+}
+
+export interface BackupScheduleConfig {
+	enabled: boolean;
+	intervalHours: number;
+	keepLast: number;
+	sendToTelegram: boolean;
+	lastRunAt: string;
+	lastStatus: string;
+	lastFile: string;
+}
+
+export interface BackupFileItem {
+	name: string;
+	size: number;
+	createdOn: string;
+}
+
+export interface HostLiveLogsResponse {
+	type: "access" | "error";
+	filter: string;
+	total: number;
+	lines: string[];
+	exists: boolean;
+}
+
+export interface HostNginxConfigResponse {
+	exists: boolean;
+	path: string;
+	content: string;
+}
+
+export interface NginxTestResponse {
+	ok: boolean;
+	output: string;
 }
 
 export interface BackupExportData {

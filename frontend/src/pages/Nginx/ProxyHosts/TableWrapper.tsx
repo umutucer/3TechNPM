@@ -8,9 +8,11 @@ import { useProxyHosts } from "src/hooks";
 // [3TECH-CUSTOM] Proxy host page tabs, bulk ops, health/traffic, clone, and colored index helpers
 import { BulkActionsBar } from "src/custom/BulkActionsBar";
 import { showCloneHostModal } from "src/custom/CloneHostModal";
+import { showHostConfigModal } from "src/custom/HostConfigModal";
 import { showHostTrafficModal } from "src/custom/HostTrafficModal";
+import { showLiveLogsModal } from "src/custom/LiveLogsModal";
 import { ProxyPageTabs } from "src/custom/ProxyPageTabs";
-import { getProxyHostsHealth, runBulkProxyHostAction } from "src/custom/api";
+import { getProxyHostsHealth, runBulkProxyHostAction, setHostMaintenanceMode } from "src/custom/api";
 import { ct } from "src/custom/i18n";
 import { collectExistingIndexes, getHostPageId, matchesIndexFilter, matchesProxyHostSearch } from "src/custom/types";
 import {
@@ -60,6 +62,13 @@ export default function TableWrapper() {
 	const handleMoveSingleToPage = async (hostId: number, pageId: string) => {
 		await runBulkProxyHostAction({ action: "move_page", hostIds: [hostId], pageId });
 		queryClient.invalidateQueries({ queryKey: ["proxy-hosts"] });
+		showObjectSuccess("proxy-host", "saved");
+	};
+
+	const handleToggleMaintenance = async (host: any, enabled: boolean) => {
+		await setHostMaintenanceMode(host.id, { enabled });
+		queryClient.invalidateQueries({ queryKey: ["proxy-hosts"] });
+		queryClient.invalidateQueries({ queryKey: ["proxy-host", host.id] });
 		showObjectSuccess("proxy-host", "saved");
 	};
 
@@ -217,6 +226,9 @@ export default function TableWrapper() {
 					onMoveToPage={handleMoveSingleToPage}
 					onClone={(host) => showCloneHostModal(host, pages)}
 					onTraffic={(host) => showHostTrafficModal(host)}
+					onToggleMaintenance={handleToggleMaintenance}
+					onLiveLogs={(host) => showLiveLogsModal(host)}
+					onNginxConfig={(host) => showHostConfigModal(host)}
 					onEdit={(id: number) => showProxyHostModal(id)}
 					onLogs={(id: number) => showHostLogsModal(id)}
 					onDelete={(id: number) => {

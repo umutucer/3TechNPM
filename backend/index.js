@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 
 import app from "./app.js";
-// [3TECH-CUSTOM] Background alerts scheduler
+// [3TECH-CUSTOM] Background alerts & scheduled backup schedulers
 import customAlerts from "./custom/alerts.js";
+import customScheduledBackup from "./custom/scheduled-backup.js";
 import internalCertificate from "./internal/certificate.js";
 import internalIpRanges from "./internal/ip_ranges.js";
 import { global as logger } from "./logger.js";
@@ -31,8 +32,9 @@ async function appStart() {
 			if (IP_RANGES_FETCH_ENABLED) {
 				internalIpRanges.initTimer();
 			}
-			// [3TECH-CUSTOM] Start alert monitoring timer if enabled
+			// [3TECH-CUSTOM] Start alert monitoring & scheduled backup timers if enabled
 			customAlerts.initTimer();
+			customScheduledBackup.initTimer();
 
 			const server = app.listen(3000, () => {
 				logger.info(`Backend PID ${process.pid} listening on port 3000 ...`);

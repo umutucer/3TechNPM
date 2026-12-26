@@ -1,10 +1,13 @@
 import {
 	IconChartBar,
+	IconCode,
 	IconCopy,
 	IconDotsVertical,
 	IconEdit,
 	IconFileText,
 	IconPower,
+	IconTerminal2,
+	IconTool,
 	IconTrash,
 } from "@tabler/icons-react";
 import { createColumnHelper, type SortingState, useTable } from "@tanstack/react-table";
@@ -50,6 +53,9 @@ interface Props {
 	onMoveToPage?: (hostId: number, pageId: string) => void;
 	onClone?: (host: ProxyHost) => void;
 	onTraffic?: (host: ProxyHost) => void;
+	onToggleMaintenance?: (host: ProxyHost, enabled: boolean) => void;
+	onLiveLogs?: (host: ProxyHost) => void;
+	onNginxConfig?: (host: ProxyHost) => void;
 	onEdit?: (id: number) => void;
 	onDelete?: (id: number) => void;
 	onDisableToggle?: (id: number, enabled: boolean) => void;
@@ -70,6 +76,9 @@ export default function Table({
 	onMoveToPage,
 	onClone,
 	onTraffic,
+	onToggleMaintenance,
+	onLiveLogs,
+	onNginxConfig,
 	onEdit,
 	onDelete,
 	onDisableToggle,
@@ -129,9 +138,15 @@ export default function Table({
 				cell: (info: any) => {
 					const value = info.getValue();
 					const notes = getHostNotes(value);
+					const inMaintenance = Boolean(value.meta?.maintenanceMode || value.meta?.maintenance_mode);
 					return (
 						<div>
-							<DomainsFormatter domains={value.domainNames} createdOn={value.createdOn} />
+							<div className="d-flex flex-wrap align-items-center gap-1">
+								<DomainsFormatter domains={value.domainNames} createdOn={value.createdOn} />
+								{inMaintenance ? (
+									<span className="badge bg-amber-lt text-amber">{ct("ops.maintenanceBadge")}</span>
+								) : null}
+							</div>
 							{notes ? <div className="small text-muted text-truncate">{notes}</div> : null}
 						</div>
 					);
@@ -364,6 +379,54 @@ export default function Table({
 										<IconFileText size={16} />
 										<T id="action.logs" />
 									</a>
+									{onLiveLogs ? (
+										<a
+											className="dropdown-item"
+											href="#"
+											onClick={(e) => {
+												e.preventDefault();
+												onLiveLogs(info.row.original);
+											}}
+										>
+											<IconTerminal2 size={16} />
+											<span>{ct("ops.liveLogs")}</span>
+										</a>
+									) : null}
+									{onNginxConfig ? (
+										<a
+											className="dropdown-item"
+											href="#"
+											onClick={(e) => {
+												e.preventDefault();
+												onNginxConfig(info.row.original);
+											}}
+										>
+											<IconCode size={16} />
+											<span>{ct("ops.nginxConfig")}</span>
+										</a>
+									) : null}
+									{onToggleMaintenance ? (
+										<a
+											className="dropdown-item"
+											href="#"
+											onClick={(e) => {
+												e.preventDefault();
+												const inMaint = Boolean(
+													info.row.original.meta?.maintenanceMode ||
+														info.row.original.meta?.maintenance_mode,
+												);
+												onToggleMaintenance(info.row.original, !inMaint);
+											}}
+										>
+											<IconTool size={16} />
+											<span>
+												{info.row.original.meta?.maintenanceMode ||
+												info.row.original.meta?.maintenance_mode
+													? ct("ops.maintenanceDisable")
+													: ct("ops.maintenanceEnable")}
+											</span>
+										</a>
+									) : null}
 									<a
 										className="dropdown-item"
 										href="#"
@@ -411,6 +474,9 @@ export default function Table({
 			onMoveToPage,
 			onClone,
 			onTraffic,
+			onToggleMaintenance,
+			onLiveLogs,
+			onNginxConfig,
 			onEdit,
 			onDisableToggle,
 			onDelete,

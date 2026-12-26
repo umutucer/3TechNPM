@@ -1,11 +1,15 @@
+import crypto from "node:crypto";
 import errs from "../lib/error.js";
 import { global as logger } from "../logger.js";
 import { parseWebhookUrl } from "./updater.js";
 
 const TABLE_NAME = "custom_alert_config";
+const HISTORY_TABLE_NAME = "custom_alert_history";
 const DEFAULT_ROW_ID = "default";
 const ALERT_TIMEOUT_MS = 10000;
 const ALERT_COOLDOWN_MS = 6 * 60 * 60 * 1000;
+const COMMAND_POLL_INTERVAL_MS = 15000;
+const MAX_HISTORY_ROWS = 200;
 const TELEGRAM_TOKEN_RE = /^\d+:[A-Za-z0-9_-]+$/;
 
 const validateTelegramToken = (rawToken) => {
@@ -38,6 +42,7 @@ const DEFAULT_CONFIG = {
 	notify_nginx_error: true,
 	notify_new_version: true,
 	check_interval_minutes: 30,
+	telegram_commands_enabled: false,
 };
 
 const sanitizeConfig = (raw = {}, existing = DEFAULT_CONFIG) => {
@@ -97,6 +102,9 @@ const sanitizeConfig = (raw = {}, existing = DEFAULT_CONFIG) => {
 			next.check_interval_minutes = mins;
 		}
 	}
+	if (typeof raw.telegram_commands_enabled === "boolean") {
+		next.telegram_commands_enabled = raw.telegram_commands_enabled;
+	}
 
 	return next;
 };
@@ -111,7 +119,11 @@ const createAlertsService = ({
 } = {}) => {
 	const initPromises = new WeakMap();
 	const cooldowns = new Map();
+	const activeFindings = new Map();
 	let timerHandle = null;
+	let cmdTimerHandle = null;
+	let lastUpdateId = 0;
+	let pollingCommands = false;
 
 	const ensureTable = async () => {
 		const knex = await getDb();
@@ -127,6 +139,20 @@ const createAlertsService = ({
 					});
 					logger.info(`[3tech-custom] Created table ${TABLE_NAME}`);
 				}
+				const historyExists = await knex.schema.hasTable(HISTORY_TABLE_NAME);
+				if (!historyExists) {
+					await knex.schema.createTable(HISTORY_TABLE_NAME, (table) => {
+						table.string("id", 64).notNull().primary();
+						table.string("alert_key", 128).notNull();
+						table.string("severity", 24).notNull();
+						table.string("title", 200).notNull();
+						table.text("message").notNull();
+						table.text("channels").notNull();
+						table.boolean("ok").notNull();
+						table.string("created_on", 64).notNull();
+					});
+					logger.info(`[3tech-custom] Created table ${HISTORY_TABLE_NAME}`);
+				}
 			})().catch((err) => {
 				initPromises.delete(knex);
 				throw err;
@@ -135,6 +161,69 @@ const createAlertsService = ({
 		}
 		await promise;
 		return knex;
+	};
+
+	const recordHistory = async ({ alert_key, severity, title, message, results }) => {
+		try {
+			const knex = await ensureTable();
+			const ok = Array.isArray(results) && results.some((r) => r.ok);
+			await knex(HISTORY_TABLE_NAME).insert({
+				id: crypto.randomUUID(),
+				alert_key: String(alert_key || "alert").slice(0, 128),
+				severity: String(severity || "info").slice(0, 24),
+				title: String(title || "").slice(0, 200),
+				message: String(message || ""),
+				channels: JSON.stringify(Array.isArray(results) ? results : []),
+				ok,
+				created_on: new Date().toISOString(),
+			});
+			const extraRows = await knex(HISTORY_TABLE_NAME)
+				.select("id")
+				.orderBy("created_on", "desc")
+				.offset(MAX_HISTORY_ROWS);
+			if (extraRows.length > 0) {
+				await knex(HISTORY_TABLE_NAME)
+					.whereIn(
+						"id",
+						extraRows.map((r) => r.id),
+					)
+					.del();
+			}
+		} catch (err) {
+			logger.warn(`[3tech-custom] Failed to record alert history: ${err?.message}`);
+		}
+	};
+
+	const getHistory = async (access, { limit = 50 } = {}) => {
+		await access.can("settings:update");
+		const knex = await ensureTable();
+		const safeLimit = Math.min(200, Math.max(1, Number.parseInt(limit, 10) || 50));
+		const rows = await knex(HISTORY_TABLE_NAME).orderBy("created_on", "desc").limit(safeLimit);
+		return rows.map((row) => {
+			let channels = [];
+			try {
+				channels = typeof row.channels === "string" ? JSON.parse(row.channels) : row.channels;
+			} catch {
+				channels = [];
+			}
+			return {
+				id: row.id,
+				alert_key: row.alert_key,
+				severity: row.severity,
+				title: row.title,
+				message: row.message,
+				channels: Array.isArray(channels) ? channels : [],
+				ok: Boolean(row.ok),
+				created_on: row.created_on,
+			};
+		});
+	};
+
+	const clearHistory = async (access) => {
+		await access.can("settings:update");
+		const knex = await ensureTable();
+		await knex(HISTORY_TABLE_NAME).del();
+		return { cleared: true };
 	};
 
 	const loadConfig = async () => {
@@ -340,6 +429,13 @@ const createAlertsService = ({
 		if (results.length === 0) {
 			throw new errs.ValidationError("No notification channel is configured");
 		}
+		await recordHistory({
+			alert_key: "test",
+			severity: "info",
+			title: "Test Notification",
+			message: "3TechNginx alert channel is working.",
+			results,
+		});
 		return { results };
 	};
 
@@ -421,27 +517,222 @@ const createAlertsService = ({
 			}
 		}
 
+		const recovered = [];
+		const currentKeys = new Set(findings.map((f) => f.key));
+
 		if (config.enabled || force) {
 			for (const finding of findings) {
+				activeFindings.set(finding.key, {
+					title: finding.title,
+					message: finding.message,
+					severity: finding.severity,
+				});
 				const lastSent = cooldowns.get(finding.key) || 0;
 				if (!force && now - lastSent < ALERT_COOLDOWN_MS) {
 					continue;
 				}
 				const results = await sendNotification(config, finding);
+				if (results.length > 0) {
+					await recordHistory({
+						alert_key: finding.key,
+						severity: finding.severity,
+						title: finding.title,
+						message: finding.message,
+						results,
+					});
+				}
 				if (results.some((r) => r.ok)) {
 					cooldowns.set(finding.key, now);
 					sent.push({ key: finding.key, results });
 				}
 			}
+
+			for (const [key, prev] of Array.from(activeFindings.entries())) {
+				if (currentKeys.has(key)) {
+					continue;
+				}
+				if (!key.startsWith("down:") && !key.startsWith("nginx:")) {
+					activeFindings.delete(key);
+					continue;
+				}
+				const recoveryPayload = {
+					title: `Recovered: ${prev.title}`,
+					message: `Issue resolved: ${prev.message}`,
+					severity: "recovery",
+				};
+				const results = await sendNotification(config, recoveryPayload);
+				if (results.length > 0) {
+					await recordHistory({
+						alert_key: `recovered:${key}`,
+						severity: "recovery",
+						title: recoveryPayload.title,
+						message: recoveryPayload.message,
+						results,
+					});
+				}
+				activeFindings.delete(key);
+				cooldowns.delete(key);
+				recovered.push({ key, results });
+			}
 		}
 
-		return { findings, sent };
+		return { findings, sent, recovered };
+	};
+
+	const handleTelegramCommand = async (rawText) => {
+		const text = String(rawText || "").trim();
+		if (!text.startsWith("/")) {
+			return null;
+		}
+		const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
+
+		if (command === "/help" || command === "/start") {
+			return [
+				"3TechNginx Bot Commands:",
+				"/status - Overall hosts & SSL summary",
+				"/down - Unreachable upstream targets",
+				"/ssl - Certificates expiring within 30 days",
+				"/help - Show this help message",
+			].join("\n");
+		}
+
+		if (command === "/status") {
+			const ProxyHostModel = await getProxyHostModel();
+			const CertificateModel = await getCertificateModel();
+			const healthcheck = await getHealthcheckService();
+			const hosts = await ProxyHostModel.query().where("is_deleted", 0);
+			const enabledHosts = hosts.filter((h) => h.enabled);
+			const disabledCount = hosts.length - enabledHosts.length;
+			let downCount = 0;
+			for (const h of enabledHosts) {
+				const probe = await healthcheck.probeHost(h, false);
+				if (probe.reachable === false) {
+					downCount += 1;
+				}
+			}
+			const certs = await CertificateModel.query().where("is_deleted", 0);
+			const now = Date.now();
+			const expiringCount = certs.filter((c) => {
+				const ms = Date.parse(c.expires_on);
+				return !Number.isNaN(ms) && ms - now <= 30 * 24 * 60 * 60 * 1000;
+			}).length;
+			return [
+				"3TechNginx Status",
+				`Proxy Hosts: ${hosts.length} total (${enabledHosts.length} enabled, ${disabledCount} disabled)`,
+				`Targets Down: ${downCount}`,
+				`SSL Expiring (<=30d): ${expiringCount}`,
+			].join("\n");
+		}
+
+		if (command === "/down") {
+			const ProxyHostModel = await getProxyHostModel();
+			const healthcheck = await getHealthcheckService();
+			const hosts = await ProxyHostModel.query().where("is_deleted", 0);
+			const down = [];
+			for (const h of hosts) {
+				if (!h.enabled) {
+					continue;
+				}
+				const probe = await healthcheck.probeHost(h, false);
+				if (probe.reachable === false) {
+					down.push(`- ${(h.domain_names || []).join(", ")} -> ${h.forward_host}:${h.forward_port}`);
+				}
+			}
+			return down.length === 0 ? "All enabled targets are up." : `Unreachable Targets:\n${down.join("\n")}`;
+		}
+
+		if (command === "/ssl") {
+			const CertificateModel = await getCertificateModel();
+			const certs = await CertificateModel.query().where("is_deleted", 0);
+			const now = Date.now();
+			const expiring = [];
+			for (const cert of certs) {
+				const ms = Date.parse(cert.expires_on);
+				if (Number.isNaN(ms)) {
+					continue;
+				}
+				const daysLeft = Math.ceil((ms - now) / (24 * 60 * 60 * 1000));
+				if (daysLeft <= 30) {
+					expiring.push(`- ${cert.nice_name || cert.domain_names?.join(", ")}: ${daysLeft} day(s)`);
+				}
+			}
+			return expiring.length === 0
+				? "All SSL certificates are healthy (>30 days)."
+				: `Expiring SSL Certificates:\n${expiring.join("\n")}`;
+		}
+
+		return null;
+	};
+
+	const pollTelegramCommands = async () => {
+		if (pollingCommands) {
+			return { processed: 0, replied: 0 };
+		}
+		pollingCommands = true;
+		let processed = 0;
+		let replied = 0;
+		try {
+			const config = await loadConfig();
+			if (
+				!config.enabled ||
+				!config.telegram_commands_enabled ||
+				!config.telegram_chat_id ||
+				!TELEGRAM_TOKEN_RE.test(config.telegram_bot_token)
+			) {
+				return { processed: 0, replied: 0 };
+			}
+			const baseUrl = `https://api.telegram.org/bot${encodeURIComponent(config.telegram_bot_token)}`;
+			const offsetParam = lastUpdateId > 0 ? `&offset=${lastUpdateId + 1}` : "";
+			const res = await fetchImpl(`${baseUrl}/getUpdates?limit=20${offsetParam}`, {
+				method: "GET",
+				signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+			});
+			const body = await readJsonSafe(res);
+			if (!res?.ok || !body?.ok || !Array.isArray(body?.result)) {
+				return { processed: 0, replied: 0 };
+			}
+			for (const update of body.result) {
+				if (typeof update?.update_id === "number" && update.update_id > lastUpdateId) {
+					lastUpdateId = update.update_id;
+				}
+				const msg = update?.message || update?.channel_post;
+				if (!msg?.text || !msg.chat) {
+					continue;
+				}
+				processed += 1;
+				// Strictly accept commands only from the configured chat ID
+				if (String(msg.chat.id) !== String(config.telegram_chat_id)) {
+					continue;
+				}
+				const replyText = await handleTelegramCommand(msg.text);
+				if (!replyText) {
+					continue;
+				}
+				await fetchImpl(`${baseUrl}/sendMessage`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						chat_id: config.telegram_chat_id,
+						text: replyText,
+					}),
+					signal: AbortSignal.timeout(ALERT_TIMEOUT_MS),
+				});
+				replied += 1;
+			}
+			return { processed, replied };
+		} finally {
+			pollingCommands = false;
+		}
 	};
 
 	const initTimer = async () => {
 		if (timerHandle) {
 			clearInterval(timerHandle);
 			timerHandle = null;
+		}
+		if (cmdTimerHandle) {
+			clearInterval(cmdTimerHandle);
+			cmdTimerHandle = null;
 		}
 		try {
 			const config = await loadConfig();
@@ -457,6 +748,16 @@ const createAlertsService = ({
 			if (typeof timerHandle.unref === "function") {
 				timerHandle.unref();
 			}
+			if (config.telegram_commands_enabled && config.telegram_chat_id && TELEGRAM_TOKEN_RE.test(config.telegram_bot_token)) {
+				cmdTimerHandle = setInterval(() => {
+					pollTelegramCommands().catch((err) => {
+						logger.warn(`[3tech-custom] Telegram command poll failed: ${err?.message}`);
+					});
+				}, COMMAND_POLL_INTERVAL_MS);
+				if (typeof cmdTimerHandle.unref === "function") {
+					cmdTimerHandle.unref();
+				}
+			}
 		} catch (err) {
 			logger.warn(`[3tech-custom] Alert timer initialization skipped: ${err?.message}`);
 		}
@@ -466,8 +767,12 @@ const createAlertsService = ({
 		ensureTable,
 		getConfig,
 		updateConfig,
+		getHistory,
+		clearHistory,
 		sendNotification,
 		discoverTelegramChats,
+		handleTelegramCommand,
+		pollTelegramCommands,
 		sendTest,
 		runCheck,
 		initTimer,
