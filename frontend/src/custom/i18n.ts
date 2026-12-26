@@ -41,7 +41,7 @@ const EN = {
 	"pages.restrictedBadge": "{count} user(s)",
 	"indexes.column": "Indexes",
 	"indexes.label": "Colored String Indexes",
-	"indexes.placeholder": "Add index label (e.g. PROD, API, V2) and press Enter",
+	"indexes.placeholder": "e.g. PROD, API, V2 (Enter)",
 	"indexes.add": "Add",
 	"indexes.suggestions": "Quick add from existing indexes:",
 	"indexes.remove": "Remove index {text}",
@@ -125,6 +125,13 @@ const EN = {
 	"update.triggering": "Updating...",
 	"update.triggered": "Update webhook triggered.",
 	"update.failed": "Update failed: {error}",
+	"modal.sectionRouting": "Routing & Target",
+	"modal.sectionOrganization": "Organization & Metadata",
+	"modal.sectionOptions": "Options",
+	"modal.advancedTab": "Advanced",
+	"docker.pickButton": "Pick Docker container ({count})",
+	"docker.searchPlaceholder": "Filter by container name, IP or port...",
+	"docker.noMatches": "No matching containers",
 } as const;
 
 const TR: Record<keyof typeof EN, string> = {
@@ -169,7 +176,7 @@ const TR: Record<keyof typeof EN, string> = {
 	"pages.restrictedBadge": "{count} kullanıcı",
 	"indexes.column": "İndeksler",
 	"indexes.label": "Renkli Metin İndeksleri",
-	"indexes.placeholder": "İndeks metni yazın (örn. PROD, API, V2) ve Enter'a basın",
+	"indexes.placeholder": "örn. PROD, API, V2 (Enter)",
 	"indexes.add": "Ekle",
 	"indexes.suggestions": "Mevcut indekslerden hızlı ekle:",
 	"indexes.remove": "{text} indeksini kaldır",
@@ -253,6 +260,13 @@ const TR: Record<keyof typeof EN, string> = {
 	"update.triggering": "Başlatılıyor...",
 	"update.triggered": "Güncelleme webhook'u tetiklendi.",
 	"update.failed": "Güncelleme başarısız: {error}",
+	"modal.sectionRouting": "Yönlendirme & Hedef",
+	"modal.sectionOrganization": "Sayfa, İndeks & Notlar",
+	"modal.sectionOptions": "Seçenekler",
+	"modal.advancedTab": "Gelişmiş",
+	"docker.pickButton": "Docker konteyner seç ({count})",
+	"docker.searchPlaceholder": "Konteyner adı, IP veya port ara...",
+	"docker.noMatches": "Eşleşen konteyner bulunamadı",
 };
 
 export type CustomTranslationKey = keyof typeof EN;

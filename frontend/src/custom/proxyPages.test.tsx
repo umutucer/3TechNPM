@@ -1,10 +1,13 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { Formik } from "formik";
 import type { ReactNode } from "react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import type { ProxyHost } from "src/api/backend";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ColoredIndexBadge } from "./ColoredIndexBadge";
+import { DockerTargetPicker } from "./DockerTargetPicker";
+import { ProxyHostMetaFields } from "./ProxyHostMetaFields";
 import { ProxyPageTabs } from "./ProxyPageTabs";
 import {
 	getContrastTextColor,
@@ -17,6 +20,22 @@ import {
 	slugifyPageName,
 } from "./types";
 import { useProxyPageNavigation } from "./useProxyPages";
+
+const mockDockerTargets = {
+	available: true,
+	targets: [
+		{ id: "c1", name: "webportal_pos_web", image: "webportal_pos_web:latest", ipAddress: "172.20.0.8", ports: [80] },
+		{ id: "c2", name: "kademefed-live", image: "kademefed:latest", ipAddress: "172.19.0.3", ports: [3001] },
+	],
+};
+
+vi.mock("./useProxyPages", async () => {
+	const actual = await vi.importActual<typeof import("./useProxyPages")>("./useProxyPages");
+	return {
+		...actual,
+		useDockerTargets: () => ({ data: mockDockerTargets }),
+	};
+});
 
 vi.mock("src/components", () => ({
 	Button: ({ children, ...props }: { children: ReactNode } & Record<string, any>) => (
@@ -242,5 +261,86 @@ describe("ColoredIndexBadge and ProxyPageTabs", () => {
 
 		fireEvent.click(screen.getByRole("button", { name: "API" }));
 		expect(onIndexClick).toHaveBeenCalledWith("API");
+	});
+});
+
+describe("DockerTargetPicker and compact ProxyHostMetaFields", () => {
+	it("starts collapsed, filters containers, fills Formik fields on port click, and closes", async () => {
+		let formValues: any = { forwardHost: "", forwardPort: "" };
+
+		render(
+			<Formik initialValues={{ forwardHost: "", forwardPort: "" }} onSubmit={vi.fn()}>
+				{({ values }) => {
+					formValues = values;
+					return <DockerTargetPicker />;
+				}}
+			</Formik>,
+		);
+
+		const toggle = screen.getByRole("button", { name: /Pick Docker container \(2\)/i });
+		expect(toggle).toHaveAttribute("aria-expanded", "false");
+		expect(screen.queryByPlaceholderText(/Filter by container name/i)).not.toBeInTheDocument();
+
+		fireEvent.click(toggle);
+		expect(toggle).toHaveAttribute("aria-expanded", "true");
+		const search = screen.getByPlaceholderText(/Filter by container name/i);
+		fireEvent.change(search, { target: { value: "3001" } });
+
+		expect(screen.queryByText("webportal_pos_web")).not.toBeInTheDocument();
+		expect(screen.getByText("kademefed-live")).toBeVisible();
+
+		fireEvent.click(screen.getByRole("button", { name: ":3001" }));
+		await waitFor(() => {
+			expect(formValues.forwardHost).toBe("kademefed-live");
+			expect(formValues.forwardPort).toBe(3001);
+		});
+		expect(screen.queryByPlaceholderText(/Filter by container name/i)).not.toBeInTheDocument();
+	});
+
+	it("renders compact metadata fields, manages colored indexes and notes, and hides Docker picker when disabled", async () => {
+		let formValues: any = null;
+
+		render(
+			<Formik
+				initialValues={{ meta: { proxyPageId: "default", proxyIndexes: [], notes: "" } }}
+				onSubmit={vi.fn()}
+			>
+				{({ values }) => {
+					formValues = values;
+					return (
+						<ProxyHostMetaFields
+							pages={pages}
+							existingIndexes={[{ text: "API", color: "#206bc4" }]}
+							showDockerPicker={false}
+							compact
+						/>
+					);
+				}}
+			</Formik>,
+		);
+
+		expect(screen.queryByRole("button", { name: /Pick Docker container/i })).not.toBeInTheDocument();
+		expect(screen.getByLabelText("Page")).toHaveValue("default");
+
+		const input = screen.getByLabelText("Colored String Indexes");
+		fireEvent.change(input, { target: { value: "POS" } });
+		fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+		await waitFor(() => {
+			expect(formValues.meta.proxyIndexes).toHaveLength(1);
+			expect(formValues.meta.proxyIndexes[0].text).toBe("POS");
+		});
+
+		fireEvent.change(screen.getByLabelText("Notes / Description"), {
+			target: { value: "Main POS frontend" },
+		});
+		await waitFor(() => {
+			expect(formValues.meta.notes).toBe("Main POS frontend");
+		});
+
+		fireEvent.click(screen.getByRole("button", { name: /Remove index POS/i }));
+		await waitFor(() => {
+			expect(formValues.meta.proxyIndexes).toHaveLength(0);
+		});
 	});
 });

@@ -25,6 +25,9 @@ interface FormModalProps<Values extends FormikValues> extends Omit<FormikConfig<
 	show: boolean;
 	onHide: () => void;
 	preventHide?: boolean;
+	size?: "sm" | "lg" | "xl";
+	dialogClassName?: string;
+	scrollable?: boolean;
 	children: (props: FormikProps<Values> & { onHide: () => void }) => ReactNode;
 }
 
@@ -32,6 +35,9 @@ const FormModal = <Values extends FormikValues>({
 	show,
 	onHide,
 	preventHide = false,
+	size,
+	dialogClassName,
+	scrollable,
 	children,
 	...formikProps
 }: FormModalProps<Values>) => (
@@ -44,7 +50,13 @@ const FormModal = <Values extends FormikValues>({
 			};
 
 			return (
-				<Modal show={show} onHide={handleHide}>
+				<Modal
+					show={show}
+					onHide={handleHide}
+					size={size}
+					dialogClassName={dialogClassName}
+					scrollable={scrollable}
+				>
 					{children({ ...formikProps, onHide: handleHide })}
 				</Modal>
 			);
