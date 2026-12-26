@@ -1,14 +1,25 @@
-import { IconHelp, IconSearch } from "@tabler/icons-react";
+import { IconHelp, IconRefresh, IconSearch } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import Alert from "react-bootstrap/Alert";
 import { deleteProxyHost, toggleProxyHost } from "src/api/backend";
 import { Button, HasPermission, LoadingPage } from "src/components";
 import { useProxyHosts } from "src/hooks";
-// [3TECH-CUSTOM] Proxy host page tabs and colored index helpers
+// [3TECH-CUSTOM] Proxy host page tabs, bulk ops, health/traffic, clone, and colored index helpers
+import { BulkActionsBar } from "src/custom/BulkActionsBar";
+import { showCloneHostModal } from "src/custom/CloneHostModal";
+import { showHostTrafficModal } from "src/custom/HostTrafficModal";
 import { ProxyPageTabs } from "src/custom/ProxyPageTabs";
-import { collectExistingIndexes, getHostPageId, matchesProxyHostSearch } from "src/custom/types";
-import { useProxyPageNavigation, useProxyPages } from "src/custom/useProxyPages";
+import { getProxyHostsHealth, runBulkProxyHostAction } from "src/custom/api";
+import { ct } from "src/custom/i18n";
+import { collectExistingIndexes, getHostPageId, matchesIndexFilter, matchesProxyHostSearch } from "src/custom/types";
+import {
+	PROXY_HEALTH_QUERY_KEY,
+	useProxyHostsHealth,
+	useProxyHostsTraffic,
+	useProxyPageNavigation,
+	useProxyPages,
+} from "src/custom/useProxyPages";
 import { T } from "src/locale";
 import { showDeleteConfirmModal, showHelpModal, showHostLogsModal, showProxyHostModal } from "src/modals";
 import { MANAGE, PROXY_HOSTS } from "src/modules/Permissions";
@@ -17,11 +28,44 @@ import Table from "./Table";
 
 export default function TableWrapper() {
 	const queryClient = useQueryClient();
-	const [search, setSearch] = useState("");
 	const { isFetching, isLoading, isError, error, data } = useProxyHosts(["owner", "access_list", "certificate"]);
-	// [3TECH-CUSTOM] Page management state & URL synchronization
+	// [3TECH-CUSTOM] Page management, URL filters, bulk selection, health & traffic state
 	const { data: pages = [] } = useProxyPages();
-	const { activePage, selectPage } = useProxyPageNavigation(pages);
+	const {
+		activePage,
+		selectPage,
+		searchQuery: search,
+		setSearchQuery: setSearch,
+		selectedIndexes,
+		toggleIndexFilter,
+		indexMatchMode,
+		setIndexMatchMode,
+		clearFilters,
+	} = useProxyPageNavigation(pages);
+	const { data: healthMap = {}, isFetching: isHealthFetching } = useProxyHostsHealth();
+	const { data: trafficMap = {} } = useProxyHostsTraffic();
+	const [selectedHostIds, setSelectedHostIds] = useState<number[]>([]);
+	const [isRefreshingHealth, setIsRefreshingHealth] = useState(false);
+
+	const handleRefreshHealth = async () => {
+		setIsRefreshingHealth(true);
+		try {
+			const fresh = await getProxyHostsHealth(true);
+			queryClient.setQueryData(PROXY_HEALTH_QUERY_KEY, fresh);
+		} finally {
+			setIsRefreshingHealth(false);
+		}
+	};
+
+	const handleMoveSingleToPage = async (hostId: number, pageId: string) => {
+		await runBulkProxyHostAction({ action: "move_page", hostIds: [hostId], pageId });
+		queryClient.invalidateQueries({ queryKey: ["proxy-hosts"] });
+		showObjectSuccess("proxy-host", "saved");
+	};
+
+	const handleToggleSelectHost = (id: number) => {
+		setSelectedHostIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+	};
 
 	const pageCounts = useMemo(() => {
 		const counts: Record<string, number> = {};
@@ -57,17 +101,18 @@ export default function TableWrapper() {
 		showObjectSuccess("proxy-host", enabled ? "enabled" : "disabled");
 	};
 
-	// [3TECH-CUSTOM] Cross-page search when query is active; single-page filter otherwise
+	// [3TECH-CUSTOM] Cross-page search/index filter when active; single-page filter otherwise
 	const normalizedSearch = search.toLowerCase().trim();
-	const isCrossPageSearch = normalizedSearch.length > 0;
+	const isCrossPageSearch = normalizedSearch.length > 0 || selectedIndexes.length > 0;
 	let displayedHosts = data ?? [];
 	if (isCrossPageSearch && data) {
-		displayedHosts = data.filter((item) => matchesProxyHostSearch(item, normalizedSearch, pages));
+		displayedHosts = data.filter(
+			(item) =>
+				matchesProxyHostSearch(item, normalizedSearch, pages) &&
+				matchesIndexFilter(item, selectedIndexes, indexMatchMode),
+		);
 	} else if (data && activePage) {
 		displayedHosts = data.filter((item) => getHostPageId(item, pages) === activePage.id);
-	} else if (search !== "") {
-		// this can happen if someone deletes the last item while searching
-		setSearch("");
 	}
 
 	return (
@@ -98,6 +143,15 @@ export default function TableWrapper() {
 										/>
 									</div>
 								) : null}
+								<button
+									type="button"
+									className="btn btn-sm"
+									title={ct("host.healthRefresh")}
+									disabled={isRefreshingHealth || isHealthFetching}
+									onClick={handleRefreshHealth}
+								>
+									<IconRefresh size={18} />
+								</button>
 								<Button size="sm" onClick={() => showHelpModal("ProxyHosts", "lime")}>
 									<IconHelp size={20} />
 								</Button>
@@ -124,19 +178,45 @@ export default function TableWrapper() {
 						pageCounts={pageCounts}
 						onSelectPage={selectPage}
 						searchQuery={search}
+						selectedIndexes={selectedIndexes}
+						indexMatchMode={indexMatchMode}
+						onToggleMatchMode={setIndexMatchMode}
 						resultCount={displayedHosts.length}
-						onClearSearch={() => setSearch("")}
+						onClearSearch={clearFilters}
 						availableIndexes={availableIndexes}
-						onIndexClick={(text) => setSearch(text)}
+						onIndexClick={toggleIndexFilter}
 					/>
 				) : null}
+				<BulkActionsBar
+					selectedIds={selectedHostIds}
+					pages={pages}
+					onClearSelection={() => setSelectedHostIds([])}
+					onCompleted={() => {
+						queryClient.invalidateQueries({ queryKey: ["proxy-hosts"] });
+						queryClient.invalidateQueries({ queryKey: ["custom-indexes"] });
+						setSelectedHostIds([]);
+					}}
+				/>
 				<Table
 					data={displayedHosts}
 					isFiltered={isCrossPageSearch}
 					isFetching={isFetching}
 					pages={pages}
 					showPageBadge={isCrossPageSearch}
-					onIndexClick={(text) => setSearch(text)}
+					healthMap={healthMap}
+					trafficMap={trafficMap}
+					selectedIds={selectedHostIds}
+					onToggleSelect={handleToggleSelectHost}
+					onToggleSelectAll={() => {
+						const visibleIds = displayedHosts.map((h) => h.id);
+						const allSelected =
+							visibleIds.length > 0 && visibleIds.every((id) => selectedHostIds.includes(id));
+						setSelectedHostIds(allSelected ? [] : visibleIds);
+					}}
+					onIndexClick={toggleIndexFilter}
+					onMoveToPage={handleMoveSingleToPage}
+					onClone={(host) => showCloneHostModal(host, pages)}
+					onTraffic={(host) => showHostTrafficModal(host)}
 					onEdit={(id: number) => showProxyHostModal(id)}
 					onLogs={(id: number) => showHostLogsModal(id)}
 					onDelete={(id: number) => {

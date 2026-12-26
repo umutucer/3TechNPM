@@ -20,6 +20,14 @@ services:
     volumes:
       - ./data:/data
       - ./letsencrypt:/etc/letsencrypt
+      # Optional: uncomment to enable Docker container target auto-complete in Proxy Host modal
+      # - /var/run/docker.sock:/var/run/docker.sock:ro
+    healthcheck:
+      test: ["CMD", "/usr/bin/check-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   # Optional sidecar for zero-SSH 1-click updates:
   # docker compose -f docker-compose.3tech.yml --profile autoupdate up -d

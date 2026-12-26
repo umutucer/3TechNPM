@@ -4,7 +4,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { Alert } from "react-bootstrap";
 import Modal from "react-bootstrap/Modal";
 import { Button, Loading } from "src/components";
-import { useProxyHosts } from "src/hooks";
+import { useProxyHosts, useUser, useUsers } from "src/hooks";
 import { ct } from "./i18n";
 import {
 	DEFAULT_PAGE_COLOR,
@@ -30,6 +30,9 @@ const showProxyPagesModal = () => {
 const ProxyPagesModal = EasyModal.create(({ visible, remove }: InnerModalProps) => {
 	const { data: pages = [], isLoading, error } = useProxyPages();
 	const { data: hosts = [] } = useProxyHosts(["owner", "access_list", "certificate"]);
+	const { data: currentUser } = useUser("me");
+	const isAdmin = Boolean(currentUser?.roles?.includes("admin"));
+	const { data: users = [] } = useUsers(undefined, { enabled: isAdmin });
 	const createMutation = useCreateProxyPage();
 	const updateMutation = useUpdateProxyPage();
 	const reorderMutation = useReorderProxyPages();
@@ -40,6 +43,7 @@ const ProxyPagesModal = EasyModal.create(({ visible, remove }: InnerModalProps) 
 	const [slug, setSlug] = useState("");
 	const [slugTouched, setSlugTouched] = useState(false);
 	const [color, setColor] = useState<string>(DEFAULT_PAGE_COLOR);
+	const [allowedUserIds, setAllowedUserIds] = useState<number[]>([]);
 	const [formError, setFormError] = useState<string | null>(null);
 	const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -61,6 +65,7 @@ const ProxyPagesModal = EasyModal.create(({ visible, remove }: InnerModalProps) 
 		setSlug("");
 		setSlugTouched(false);
 		setColor(DEFAULT_PAGE_COLOR);
+		setAllowedUserIds([]);
 		setFormError(null);
 	};
 
@@ -70,6 +75,7 @@ const ProxyPagesModal = EasyModal.create(({ visible, remove }: InnerModalProps) 
 		setSlug(page.slug);
 		setSlugTouched(true);
 		setColor(sanitizeHexColor(page.color));
+		setAllowedUserIds(Array.isArray(page.allowedUserIds) ? page.allowedUserIds : []);
 		setFormError(null);
 		setConfirmDeleteId(null);
 	};
@@ -94,6 +100,7 @@ const ProxyPagesModal = EasyModal.create(({ visible, remove }: InnerModalProps) 
 			name: trimmedName,
 			slug: slug.trim() ? slugifyPageName(slug) : undefined,
 			color: sanitizeHexColor(color),
+			...(isAdmin ? { allowedUserIds } : {}),
 		};
 
 		try {
@@ -221,6 +228,13 @@ const ProxyPagesModal = EasyModal.create(({ visible, remove }: InnerModalProps) 
 														<span className="badge bg-secondary-lt">
 															{ct("pages.hostsCount", { count: hostCount })}
 														</span>
+														{page.allowedUserIds && page.allowedUserIds.length > 0 ? (
+															<span className="badge bg-purple-lt">
+																{ct("pages.restrictedBadge", {
+																	count: page.allowedUserIds.length,
+																})}
+															</span>
+														) : null}
 													</div>
 												</div>
 												<div className="d-flex align-items-center gap-1">
@@ -389,6 +403,37 @@ const ProxyPagesModal = EasyModal.create(({ visible, remove }: InnerModalProps) 
 										</span>
 									</div>
 								</div>
+								{isAdmin && users.length > 0 ? (
+									<div className="col-12">
+										<div className="form-label mb-1">{ct("pages.allowedUsers")}</div>
+										<div className="d-flex flex-wrap gap-2">
+											{users.map((u) => {
+												const uid = u.id;
+												if (!uid) return null;
+												const checked = allowedUserIds.includes(uid);
+												return (
+													<label key={uid} className="form-check form-check-inline mb-0">
+														<input
+															type="checkbox"
+															className="form-check-input"
+															checked={checked}
+															onChange={() =>
+																setAllowedUserIds((prev) =>
+																	checked
+																		? prev.filter((id) => id !== uid)
+																		: [...prev, uid],
+																)
+															}
+														/>
+														<span className="form-check-label small">
+															{u.nickname || u.name || u.email}
+														</span>
+													</label>
+												);
+											})}
+										</div>
+									</div>
+								) : null}
 							</div>
 							<div className="d-flex justify-content-end gap-2 mt-3">
 								{editingId ? (

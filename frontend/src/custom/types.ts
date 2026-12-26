@@ -6,6 +6,7 @@ export interface ProxyPage {
 	slug: string;
 	color: string;
 	sortOrder: number;
+	allowedUserIds?: number[];
 	createdOn: string;
 	modifiedOn: string;
 }
@@ -15,12 +16,89 @@ export interface ColoredIndex {
 	color: string;
 }
 
+export interface IndexSummary extends ColoredIndex {
+	count: number;
+}
+
 export interface ProxyHostCustomMeta {
 	proxyPageId?: string;
 	proxy_page_id?: string;
 	proxyIndexes?: ColoredIndex[];
 	proxy_indexes?: ColoredIndex[];
+	notes?: string;
 }
+
+export interface HostHealthResult {
+	reachable: boolean | null;
+	disabled?: boolean;
+	latencyMs: number | null;
+	error: string | null;
+	checkedAt: string;
+}
+
+export interface HostTrafficSummary {
+	total: number;
+	s2xx: number;
+	s3xx: number;
+	s4xx: number;
+	s5xx: number;
+}
+
+export interface HostTrafficDetails extends HostTrafficSummary {
+	hostId: number;
+	recentErrors: string[];
+	updatedAt: string;
+}
+
+export interface DockerContainerTarget {
+	id: string;
+	name: string;
+	image: string;
+	ipAddress: string;
+	ports: number[];
+}
+
+export interface DockerDiscoveryResponse {
+	available: boolean;
+	targets: DockerContainerTarget[];
+}
+
+export interface AlertConfig {
+	enabled: boolean;
+	telegramBotToken: string;
+	telegramChatId: string;
+	discordWebhookUrl: string;
+	genericWebhookUrl: string;
+	notifySslExpiringDays: number;
+	notifyHostDown: boolean;
+	notifyNginxError: boolean;
+	notifyNewVersion: boolean;
+	checkIntervalMinutes: number;
+}
+
+export interface BackupExportData {
+	format: string;
+	exportedAt: string;
+	pages: Array<{
+		id: string;
+		name: string;
+		slug: string;
+		color: string;
+		sortOrder: number;
+		allowedUserIds: number[];
+	}>;
+	proxyHosts: Array<Record<string, any>>;
+}
+
+export interface BackupImportReport {
+	pagesCreated: number;
+	pagesExisting: number;
+	hostsCreated: number;
+	hostsSkipped: Array<{ domains: string[]; reason: string }>;
+	errors: Array<{ domains: string[]; message: string }>;
+}
+
+export type IndexMatchMode = "any" | "all";
 
 export const DEFAULT_PAGE_COLOR = "#74b816";
 
@@ -123,6 +201,11 @@ export function getHostPage(host: ProxyHost, pages: ProxyPage[]): ProxyPage | un
 	return pages.find((p) => p.id === pageId) ?? pages[0];
 }
 
+export function getHostNotes(host?: Partial<ProxyHost> | null): string {
+	const meta = (host?.meta ?? {}) as ProxyHostCustomMeta;
+	return typeof meta.notes === "string" ? meta.notes.trim() : "";
+}
+
 export function getHostIndexes(host?: Partial<ProxyHost> | null): ColoredIndex[] {
 	const meta = (host?.meta ?? {}) as ProxyHostCustomMeta;
 	const raw = meta.proxyIndexes ?? meta.proxy_indexes;
@@ -167,6 +250,24 @@ export function collectExistingIndexes(hosts: ProxyHost[] = []): ColoredIndex[] 
 	return result.sort((a, b) => a.text.localeCompare(b.text));
 }
 
+export function matchesIndexFilter(
+	host: ProxyHost,
+	selectedIndexes: string[],
+	matchMode: IndexMatchMode = "any",
+): boolean {
+	if (!selectedIndexes.length) {
+		return true;
+	}
+	const hostKeys = new Set(getHostIndexes(host).map((idx) => idx.text.toLowerCase()));
+	const selectedKeys = selectedIndexes.map((s) => s.toLowerCase().trim()).filter(Boolean);
+	if (!selectedKeys.length) {
+		return true;
+	}
+	return matchMode === "all"
+		? selectedKeys.every((key) => hostKeys.has(key))
+		: selectedKeys.some((key) => hostKeys.has(key));
+}
+
 export function matchesProxyHostSearch(host: ProxyHost, rawQuery: string, pages: ProxyPage[] = []): boolean {
 	const query = rawQuery.toLowerCase().trim();
 	if (!query) {
@@ -179,6 +280,9 @@ export function matchesProxyHostSearch(host: ProxyHost, rawQuery: string, pages:
 		return true;
 	}
 	if (`${host.forwardPort}`.includes(query)) {
+		return true;
+	}
+	if (getHostNotes(host).toLowerCase().includes(query)) {
 		return true;
 	}
 	if (getHostIndexes(host).some((idx) => idx.text.toLowerCase().includes(query))) {

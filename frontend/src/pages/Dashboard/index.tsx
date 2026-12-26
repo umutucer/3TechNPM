@@ -4,6 +4,8 @@ import { HasPermission } from "src/components";
 import { useHostReport } from "src/hooks";
 import { T } from "src/locale";
 import { DEAD_HOSTS, PROXY_HOSTS, REDIRECTION_HOSTS, STREAMS, VIEW } from "src/modules/Permissions";
+// [3TECH-CUSTOM] Dashboard page quick-access cards, expiring SSL certs, and host issues
+import { DashboardWidgets } from "src/custom/DashboardWidgets";
 
 const Dashboard = () => {
 	const { data: hostReport } = useHostReport();
@@ -125,6 +127,8 @@ const Dashboard = () => {
 					</div>
 				</div>
 			</div>
+			{/* [3TECH-CUSTOM] Enriched dashboard widgets */}
+			<DashboardWidgets />
 		</div>
 	);
 };

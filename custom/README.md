@@ -4,85 +4,46 @@ Bu repo, [Nginx Proxy Manager v2.17.1](https://github.com/NginxProxyManager/ngin
 
 ## Mimari & İzolasyon Stratejisi
 
-Özel geliştirmelerin neredeyse tamamı aşağıdaki izole dosya ve klasörlerde tutulur:
+Tüm özel geliştirmeler aşağıdaki izole dosya ve klasörlerde tutulur:
 
-- `backend/custom/proxy-pages.js` — Sayfa CRUD, sıralama, Türkçe uyumlu slug ve host yeniden atama servisi. `custom_proxy_pages` tablosunu ilk kullanımda otomatik (`ensureTable()`) oluşturur; `backend/migrations/` dizinine dokunmaz.
-- `backend/custom/routes.js` — `/api/custom/proxy-pages` Express rotaları (RBAC: `proxy_hosts:list` / `proxy_hosts:create`).
-- `frontend/src/custom/` — Sayfa sekmeleri (`ProxyPageTabs.tsx`), yönetim modalı (`ProxyPagesModal.tsx`), host form alanları (`ProxyHostMetaFields.tsx`), renkli string index rozeti (`ColoredIndexBadge.tsx`), API/hook'lar, TR/EN çeviriler (`i18n.ts`) ve yardımcı tipler (`types.ts`).
-- `scripts/sync-upstream.sh` — Güvenli upstream güncelleme/merge + doğrulama scripti.
-- `Dockerfile.3tech` ve `docker-compose.3tech.yml` — Üretim build ve çalışma yapılandırması.
+- `backend/custom/`
+  - `proxy-pages.js` — Sayfa CRUD, sıralama, Türkçe uyumlu slug, sayfa bazlı kullanıcı yetkilendirmesi (`allowed_user_ids`) ve silme sonrası otomatik yeniden atama.
+  - `proxy-ops.js` — Toplu işlemler (`move_page`, `add_index`, `remove_index`, `enable`, `disable`), host klonlama ve merkezi renkli indeks yönetimi (yeniden adlandırma / renk güncelleme / toplu silme).
+  - `healthcheck.js` — Gerçek hedef TCP erişilebilirlik ve gecikme (`ms`) kontrolü (30s önbellekli).
+  - `traffic.js` — `/data/logs/proxy-host-<id>_access.log` üzerinden son 24 saatlik `2xx/3xx/4xx/5xx` özeti ve son hata kayıtları.
+  - `backup.js` — JSON export/import (`3tech-npm-backup-v1`) ve admin için tam snapshot `.zip` indirme.
+  - `docker-discovery.js` — Opsiyonel Docker konteyner hedef otomatik tamamlama (`/var/run/docker.sock` salt-okunur bağlandığında aktif).
+  - `alerts.js` — Telegram / Discord / Webhook bildirimleri (SSL bitişi, hedef kesintisi, Nginx hatası, yeni sürüm) ve arka plan kontrol zamanlayıcısı.
+  - `updater.js` — Admin için opsiyonel tek tıkla uzaktan güncelleme webhook tetikleyicisi.
+  - `routes.js` — Tüm özel `/api/custom/*` rotaları.
+- `frontend/src/custom/` — Sayfa sekmeleri, yönetim modalları, toplu işlem çubuğu, klonlama, trafik özeti, Nginx hazır şablonları, zenginleştirilmiş Dashboard kartları, Yedekleme & Bildirim ayar panelleri, TR/EN çeviriler (`i18n.ts`).
+- `scripts/sync-upstream.sh` & `scripts/build-and-push.sh` — Upstream güncelleme/merge ve registry build/push scriptleri.
+- `Dockerfile.3tech`, `docker-compose.3tech.yml`, `.dockerignore`, `.env.example` — Üretim build, healthcheck ve fallback `/favicon.ico` koruması.
 
-Upstream tarafında yalnızca **5 dosya** üzerinde `[3TECH-CUSTOM]` etiketli minimal kancalar (hook) bulunur:
+Upstream tarafında yalnızca `[3TECH-CUSTOM]` etiketli minimal kancalar bulunur (`backend/routes/main.js`, `backend/index.js`, `TableWrapper.tsx`, `Table.tsx`, `ProxyHostModal.tsx`, `Dashboard/index.tsx`, `Settings/Layout.tsx`, `SiteFooter.tsx`). `backend/migrations/`, `backend/templates/`, `docker/rootfs/etc/nginx/` ve 26 upstream dil dosyası değiştirilmemiştir.
 
-1. `backend/routes/main.js` — `/custom` alt yolunu bağlar.
-2. `frontend/src/pages/Nginx/ProxyHosts/TableWrapper.tsx` — Sayfa sekmeleri, `?page=<slug>` URL senkronizasyonu ve tüm sayfalarda çapraz arama.
-3. `frontend/src/pages/Nginx/ProxyHosts/Table.tsx` — Renkli string index sütunu ve çapraz aramada sayfa rozeti.
-4. `frontend/src/modals/ProxyHostModal.tsx` — Host için sayfa seçimi ve renkli string index düzenleyici (`meta.proxyPageId` / `meta.proxyIndexes`).
-5. `frontend/src/components/SiteFooter.tsx` — Güncelleme webhook'u yapılandırılmışsa admin için tek tıkla "Şimdi Güncelle" butonunu gösterir.
+## Özellikler Özeti
 
-> **Neden upstream dosyaları bozulmaz?**
-> - `backend/migrations/` ve `setting` tablosuna dokunulmaz.
-> - `frontend/src/locale/src/*.json` (26 dil dosyası) değiştirilmez; özel etiketler `frontend/src/custom/i18n.ts` içinde yönetilir.
-> - Host başına sayfa ve renkli indeksler NPM'in mevcut `proxy_host.meta` JSON alanında saklanır ve `internalNginx.configure` tarafından korunur.
+1. **Sayfa Yönetimi & URL Filtreleri**: Tekli sayfa ataması, varsayılan ilk sayfa, `?page=<slug>&q=<arama>&indexes=<a,b>&match=any|all` paylaşılabilir URL'ler, sayfa renkleri, sıralama ve sayfa bazlı kullanıcı yetkilendirmesi.
+2. **Renkli String İndeksler**: Hostlara çoklu renkli etiket ekleme, çoklu indeks `VE (AND) / VEYA (OR)` filtreleme ve merkezi yeniden adlandırma/renk değiştirme/toplu silme modalı.
+3. **Toplu İşlemler, Klonlama & Host Notları**: Checkbox ile çoklu seçimden sayfaya taşıma, toplu indeks ekleme/kaldırma, toplu aktif/pasif yapma, satır menüsünden tek tıkla sayfaya taşıma veya host klonlama, aranabilir `meta.notes` açıklamaları.
+4. **Canlı Sağlık & 24s Trafik Özeti**: Her host için gerçek TCP hedef erişilebilirliği (`Açık Xms` / `Kapalı`) ve son 24 saatlik `2xx/4xx/5xx` özeti + hata log penceresi.
+5. **Zengin Dashboard**: Renkli sayfa kısayol kartları, 30 gün içinde bitecek SSL sertifikaları listesi ve düşen / `nginx_online=false` host uyarıları.
+6. **Hazır Nginx Şablonları**: Gelişmiş Yapılandırma sekmesinde tek tıkla eklenip çıkarılabilen şablonlar (*100MB Upload*, *Security Headers*, *CORS*, *SSE/Streaming*, *Extended Timeouts*, *Maintenance 503*).
+7. **Yedekleme & Dışa/İçe Aktarma**: Ayarlar → *Yedekleme & Dışa Aktarma* altında JSON export/import ve tam snapshot `.zip` indirme.
+8. **Bildirimler & Uyarılar**: Ayarlar → *Bildirimler & Uyarılar* altında Telegram, Discord ve genel Webhook yapılandırması, test bildirimi ve manuel kontrol.
+9. **Opsiyonel Docker Hedef Seçici**: `docker-compose.3tech.yml` içinde `/var/run/docker.sock:/var/run/docker.sock:ro` satırı açıldığında çalışan konteynerler Proxy Host modalında hızlı seçim olarak görünür.
+10. **Sürüm Damgalama & Tek Tıkla Güncelleme**: Build sırasında `.version` değeri `/app/package.json` içine yazılır; Watchtower/webhook tanımlandığında admin footer'ında **Şimdi Güncelle** butonu görünür.
 
-## Özellikler (Proxy Hosts)
-
-- **Tekli Sayfa Yönetimi**: Her Proxy Host bir sayfaya atanır. Atanmamış veya silinen sayfaya ait hostlar otomatik olarak **ilk (varsayılan)** sayfada görünür.
-- **URL Parametresi**: `/nginx/proxy` açıldığında varsayılan ilk sayfa seçilir ve URL `?page=<slug>` ile senkronize edilir. Sekme değiştirildiğinde URL güncellenir; `?page=<slug>` linkleri doğrudan ilgili sayfayı açar.
-- **Sayfa Rengi & Sıralama**: Her sayfaya renk, isim ve Türkçe uyumlu slug atanabilir. Sayfa sırası değiştirildiğinde yeni ilk sayfa varsayılan sayfa olur. Son kalan sayfa silinemez; bir sayfa silindiğinde hostlar otomatik olarak yeni ilk sayfaya taşınır.
-- **Tüm Sayfalarda Arama**: Arama kutusu boşken yalnızca aktif sayfadaki hostlar listelenir. Arama yapıldığında veya bir renkli indeks rozetine tıklandığında **tüm sayfalarda** domain, forward host, port, renkli indeks metni ve sayfa adına göre arama yapılır ve her sonuçta ait olduğu sayfanın renkli rozeti gösterilir.
-- **Renkli String İndeksler**: Hostlara 0..N adet renkli metin etiketi (`PROD`, `API`, `V2` vb.) eklenebilir, hızlı seçim önerilerinden tek tıkla tekrar kullanılabilir ve tabloda tıklanarak filtrelenebilir.
-
-## Upstream Güncelleme (Sync)
-
-Yeni bir Nginx Proxy Manager sürümü çıktığında (ör. `v2.18.0`):
+## Upstream Güncelleme & Docker
 
 ```bash
+# Upstream yeni sürümü güvenle merge edip test et
 ./scripts/sync-upstream.sh v2.18.0
-```
 
-Parametre verilmezse en son upstream tag'i otomatik seçilir. Script:
-1. Çalışma dizininin temiz olduğunu doğrular.
-2. `upstream` tag ve ref'lerini çeker (`git fetch upstream --tags`).
-3. `backup/pre-sync-<zaman>` güvenlik dalı oluşturur.
-4. Hedef sürümü `main` dalına merge eder. Çakışma olursa yalnızca `[3TECH-CUSTOM]` işaretli 4 dosyaya bakmanız yeterlidir.
-5. Backend ve frontend test, şema doğrulama, locale kontrolü, lint ve build adımlarını çalıştırır.
-
-## Sürüm Damgalama & Tek Tıkla Güncelleme (Watchtower / Webhook)
-
-- `Dockerfile.3tech` build sırasında `.version` (`2.17.1`) değerini `/app/package.json` içine otomatik işler; böylece footer ve `GET /api/version/check` yanlış `v2.0.0 → v2.17.1` uyarısı üretmez.
-- Admin kullanıcılar için opsiyonel tek tıkla uzaktan güncelleme desteklenir (`backend/custom/updater.js`):
-  - `GET /api/custom/update/status` (`settings:update` izni) → `{ enabled }`
-  - `POST /api/custom/update/trigger` (`settings:update` izni) → `UPDATE_WEBHOOK_URL` adresine sunucu tarafından `POST` gönderir (opsiyonel `UPDATE_WEBHOOK_TOKEN` Bearer başlığı tarayıcıya hiç gönderilmez).
-
-### Registry Push & Watchtower Kurulumu
-
-```bash
-# 1. Özel imajı build edip registry'ye gönderin
-IMAGE_NAME=ghcr.io/orginiz/3tech-nginx-proxy-manager:latest ./scripts/build-and-push.sh
-
-# 2. Sunucuda Watchtower profili ile başlatın (docker-compose.3tech.yml içinde image'ı kendi registry imajınızla eşleyin)
-export UPDATE_WEBHOOK_URL=http://watchtower:8080/v1/update
-export UPDATE_WEBHOOK_TOKEN=guclu-bir-token
-docker compose -f docker-compose.3tech.yml --profile autoupdate up -d
-```
-
-Bu kurulumda yeni bir sürüm çıktığında admin arayüzünün alt bilgisindeki **Şimdi Güncelle** butonu Watchtower HTTP API'sini tetikler ve SSH gerekmeden yeni imajı çeker.
-
-## Docker ile Çalıştırma
-
-```bash
+# Konteyneri başlat (healthcheck dahil)
 docker compose -f docker-compose.3tech.yml up -d --build
-```
 
-## Yerel Test ve Doğrulama
-
-```bash
-# Backend
-cd backend
-yarn test && yarn validate-schema && yarn lint
-
-# Frontend
-cd frontend
-yarn test -- --run && node check-locales.cjs && yarn lint && yarn build
+# Registry'ye build & push
+IMAGE_NAME=ghcr.io/orginiz/3tech-nginx-proxy-manager:latest ./scripts/build-and-push.sh
 ```

@@ -18,9 +18,10 @@ import {
 } from "src/components";
 import { FormModal } from "src/components/Form";
 import { useProxyHost, useProxyHosts, useSetProxyHost, useUser } from "src/hooks";
-// [3TECH-CUSTOM] Proxy host page and colored string index fields
+// [3TECH-CUSTOM] Proxy host page, colored string index fields, and nginx presets
+import { NginxPresetsPicker } from "src/custom/NginxPresetsPicker";
 import { ProxyHostMetaFields } from "src/custom/ProxyHostMetaFields";
-import { collectExistingIndexes, getHostIndexes } from "src/custom/types";
+import { collectExistingIndexes, getHostIndexes, getHostNotes } from "src/custom/types";
 import { useProxyPages } from "src/custom/useProxyPages";
 import { T } from "src/locale";
 import { MANAGE, PROXY_HOSTS } from "src/modules/Permissions";
@@ -68,6 +69,7 @@ const ProxyHostModal = EasyModal.create(({ id, defaultPageId, visible, remove }:
 			...rawMeta,
 			proxyPageId: rawMeta.proxyPageId || defaultPageId || pages[0]?.id || "default",
 			proxyIndexes: getHostIndexes({ meta: rawMeta }),
+			notes: typeof rawMeta.notes === "string" ? rawMeta.notes.trim() : "",
 		};
 
 		if (!isAdmin) {
@@ -140,6 +142,7 @@ const ProxyHostModal = EasyModal.create(({ id, defaultPageId, visible, remove }:
 									pages[0]?.id ||
 									"default",
 								proxyIndexes: getHostIndexes(data),
+								notes: getHostNotes(data),
 							},
 						} as any
 					}
@@ -406,6 +409,8 @@ const ProxyHostModal = EasyModal.create(({ id, defaultPageId, visible, remove }:
 											</div>
 											{isAdmin && (
 												<div className="tab-pane" id="tab-advanced" role="tabpanel">
+													{/* [3TECH-CUSTOM] 1-click nginx config presets */}
+													<NginxPresetsPicker />
 													<NginxConfigField />
 												</div>
 											)}

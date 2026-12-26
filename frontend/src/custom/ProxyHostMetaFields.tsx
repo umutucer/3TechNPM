@@ -4,6 +4,7 @@ import { type KeyboardEvent, useState } from "react";
 import { ColoredIndexBadge } from "./ColoredIndexBadge";
 import { ct } from "./i18n";
 import { type ColoredIndex, PRESET_COLORS, type ProxyPage, sanitizeHexColor } from "./types";
+import { useDockerTargets } from "./useProxyPages";
 
 interface ProxyHostMetaFieldsProps {
 	pages: ProxyPage[];
@@ -12,6 +13,7 @@ interface ProxyHostMetaFieldsProps {
 
 export function ProxyHostMetaFields({ pages, existingIndexes }: ProxyHostMetaFieldsProps) {
 	const { values, setFieldValue } = useFormikContext<any>();
+	const { data: dockerDiscovery } = useDockerTargets();
 	const [draftText, setDraftText] = useState("");
 	const [draftColor, setDraftColor] = useState<string>(PRESET_COLORS[1]);
 
@@ -189,6 +191,47 @@ export function ProxyHostMetaFields({ pages, existingIndexes }: ProxyHostMetaFie
 
 				<div className="form-hint">{ct("indexes.help")}</div>
 			</div>
+
+			<div className="mb-3">
+				<label className="form-label" htmlFor="proxyHostNotes">
+					{ct("notes.label")}
+				</label>
+				<textarea
+					id="proxyHostNotes"
+					className="form-control form-control-sm"
+					rows={2}
+					maxLength={500}
+					placeholder={ct("notes.placeholder")}
+					value={typeof values?.meta?.notes === "string" ? values.meta.notes : ""}
+					onChange={(e) => setFieldValue("meta.notes", e.target.value)}
+				/>
+			</div>
+
+			{dockerDiscovery?.available && dockerDiscovery.targets.length > 0 ? (
+				<div className="mb-3">
+					<div className="form-label small text-muted mb-1">{ct("docker.label")}</div>
+					<div className="d-flex flex-wrap gap-1">
+						{dockerDiscovery.targets.flatMap((target) => {
+							const host = target.ipAddress || target.name;
+							const ports = target.ports.length > 0 ? target.ports : [80];
+							return ports.map((port) => (
+								<button
+									key={`${target.id}-${port}`}
+									type="button"
+									className="btn btn-sm btn-outline-secondary py-0 px-2"
+									title={ct("docker.use", { host, port })}
+									onClick={() => {
+										setFieldValue("forwardHost", host);
+										setFieldValue("forwardPort", port);
+									}}
+								>
+									{target.name}:{port}
+								</button>
+							));
+						})}
+					</div>
+				</div>
+			) : null}
 		</div>
 	);
 }

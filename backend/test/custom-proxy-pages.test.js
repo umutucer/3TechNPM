@@ -193,4 +193,31 @@ describe("custom proxy pages service", () => {
 		// Deleted host stays untouched
 		assert.deepEqual(JSON.parse(hosts[2].meta), { proxy_page_id: ops.id });
 	});
+
+	it("filters restricted pages by allowed_user_ids for non-admin users", async () => {
+		const restricted = await service.create(
+			{ ...adminAccess, isAdmin: true },
+			{ name: "Client A", color: "#206bc4", allowed_user_ids: [42] },
+		);
+
+		const user42 = {
+			can: async (p) => {
+				if (p === "settings:update") throw new Error("Forbidden");
+				return {};
+			},
+			token: { getUserId: () => 42, hasScope: () => false },
+		};
+		const user99 = {
+			can: async (p) => {
+				if (p === "settings:update") throw new Error("Forbidden");
+				return {};
+			},
+			token: { getUserId: () => 99, hasScope: () => false },
+		};
+
+		const list42 = await service.list(user42);
+		const list99 = await service.list(user99);
+		assert.ok(list42.some((p) => p.id === restricted.id));
+		assert.ok(!list99.some((p) => p.id === restricted.id));
+	});
 });

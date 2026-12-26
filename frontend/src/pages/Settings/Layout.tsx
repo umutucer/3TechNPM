@@ -1,7 +1,13 @@
+import { useState } from "react";
 import { T } from "src/locale";
+// [3TECH-CUSTOM] Backup & Alerts settings tabs
+import { AlertsSettingsPanel } from "src/custom/AlertsSettingsPanel";
+import { BackupSettingsPanel } from "src/custom/BackupSettingsPanel";
+import { ct } from "src/custom/i18n";
 import DefaultSite from "./DefaultSite";
 
 export default function Layout() {
+	const [activeTab, setActiveTab] = useState<"default-site" | "backup" | "alerts">("default-site");
 	// Taken from https://preview.tabler.io/settings.html
 	// Refer to that when updating this content
 
@@ -22,16 +28,41 @@ export default function Layout() {
 							<div className="list-group list-group-transparent">
 								<a
 									href="#"
-									className="list-group-item list-group-item-action d-flex align-items-center active"
-									onClick={(e) => e.preventDefault()}
+									className={`list-group-item list-group-item-action d-flex align-items-center ${activeTab === "default-site" ? "active" : ""}`}
+									onClick={(e) => {
+										e.preventDefault();
+										setActiveTab("default-site");
+									}}
 								>
 									<T id="settings.default-site" />
+								</a>
+								<a
+									href="#"
+									className={`list-group-item list-group-item-action d-flex align-items-center ${activeTab === "backup" ? "active" : ""}`}
+									onClick={(e) => {
+										e.preventDefault();
+										setActiveTab("backup");
+									}}
+								>
+									{ct("settings.backup")}
+								</a>
+								<a
+									href="#"
+									className={`list-group-item list-group-item-action d-flex align-items-center ${activeTab === "alerts" ? "active" : ""}`}
+									onClick={(e) => {
+										e.preventDefault();
+										setActiveTab("alerts");
+									}}
+								>
+									{ct("settings.alerts")}
 								</a>
 							</div>
 						</div>
 					</div>
 					<div className="col-12 col-md-9 d-flex flex-column">
-						<DefaultSite />
+						{activeTab === "default-site" ? <DefaultSite /> : null}
+						{activeTab === "backup" ? <BackupSettingsPanel /> : null}
+						{activeTab === "alerts" ? <AlertsSettingsPanel /> : null}
 					</div>
 				</div>
 			</div>

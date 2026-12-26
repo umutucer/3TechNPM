@@ -28,6 +28,73 @@ const TURKISH_CHAR_MAP = {
 const HEX_COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 /**
+ * Parses and normalizes an allowed_user_ids value into deduplicated positive integers.
+ *
+ * @param   {any} raw
+ * @returns {number[]}
+ */
+const parseAllowedUserIds = (raw) => {
+	let arr = raw;
+	if (typeof arr === "string") {
+		try {
+			arr = JSON.parse(arr);
+		} catch {
+			return [];
+		}
+	}
+	if (!Array.isArray(arr)) {
+		return [];
+	}
+	const seen = new Set();
+	const result = [];
+	for (const val of arr) {
+		const id = Number.parseInt(val, 10);
+		if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
+			seen.add(id);
+			result.push(id);
+		}
+	}
+	return result;
+};
+
+const formatPageRow = (row) => {
+	if (!row) {
+		return row;
+	}
+	return {
+		...row,
+		allowed_user_ids: parseAllowedUserIds(row.allowed_user_ids),
+	};
+};
+
+const isAdminAccess = async (access) => {
+	if (access?.isAdmin === true) {
+		return true;
+	}
+	if (access?.token?.hasScope?.("admin")) {
+		return true;
+	}
+	if (Array.isArray(access?.user_roles) && access.user_roles.includes("admin")) {
+		return true;
+	}
+	try {
+		await access.can("settings:update");
+		return true;
+	} catch {
+		return false;
+	}
+};
+
+const getAccessUserId = (access) => {
+	if (typeof access?.token?.getUserId === "function") {
+		const id = Number.parseInt(access.token.getUserId(0), 10);
+		return Number.isInteger(id) && id > 0 ? id : null;
+	}
+	const id = Number.parseInt(access?.user_id ?? access?.userId ?? 0, 10);
+	return Number.isInteger(id) && id > 0 ? id : null;
+};
+
+/**
  * Transliterates Turkish characters and converts a page name or input string into a URL-safe slug.
  *
  * @param   {string} input
@@ -84,10 +151,19 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 						table.string("slug", 100).notNull().unique();
 						table.string("color", 32).notNull().defaultTo(DEFAULT_PAGE_COLOR);
 						table.integer("sort_order").notNull().defaultTo(0);
+						table.text("allowed_user_ids").notNull().defaultTo("[]");
 						table.string("created_on", 64).notNull();
 						table.string("modified_on", 64).notNull();
 					});
 					logger.info(`[3tech-custom] Created table ${TABLE_NAME}`);
+				} else {
+					const hasAllowedCol = await knex.schema.hasColumn(TABLE_NAME, "allowed_user_ids");
+					if (!hasAllowedCol) {
+						await knex.schema.alterTable(TABLE_NAME, (table) => {
+							table.text("allowed_user_ids").notNull().defaultTo("[]");
+						});
+						logger.info(`[3tech-custom] Added allowed_user_ids column to ${TABLE_NAME}`);
+					}
 				}
 			})().catch((err) => {
 				initPromises.delete(knex);
@@ -100,7 +176,8 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 	};
 
 	const fetchOrderedPages = async (knexOrTrx) => {
-		return knexOrTrx(TABLE_NAME).select("*").orderBy("sort_order", "asc").orderBy("id", "asc");
+		const rows = await knexOrTrx(TABLE_NAME).select("*").orderBy("sort_order", "asc").orderBy("id", "asc");
+		return rows.map(formatPageRow);
 	};
 
 	const ensureDefaultPage = async () => {
@@ -116,12 +193,13 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 			slug: DEFAULT_PAGE_SLUG,
 			color: DEFAULT_PAGE_COLOR,
 			sort_order: 0,
+			allowed_user_ids: "[]",
 			created_on: nowIso,
 			modified_on: nowIso,
 		};
 		try {
 			await knex(TABLE_NAME).insert(defaultRow);
-			return [defaultRow];
+			return [formatPageRow(defaultRow)];
 		} catch (err) {
 			// Guard against concurrent first-request insert race
 			const retryRows = await fetchOrderedPages(knex);
@@ -148,7 +226,19 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 
 	const list = async (access) => {
 		await access.can("proxy_hosts:list");
-		return ensureDefaultPage();
+		const pages = await ensureDefaultPage();
+		const isAdmin = await isAdminAccess(access);
+		if (isAdmin) {
+			return pages;
+		}
+		const userId = getAccessUserId(access);
+		if (!userId) {
+			return pages;
+		}
+		const filtered = pages.filter(
+			(page) => !page.allowed_user_ids.length || page.allowed_user_ids.includes(userId),
+		);
+		return filtered.length > 0 ? filtered : pages;
 	};
 
 	const create = async (access, data = {}) => {
@@ -178,6 +268,8 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 		}
 
 		const maxSortOrder = existing.reduce((max, row) => Math.max(max, Number(row.sort_order) || 0), -1);
+		const isAdmin = await isAdminAccess(access);
+		const allowedUserIds = isAdmin ? parseAllowedUserIds(data.allowed_user_ids) : [];
 		const nowIso = new Date().toISOString();
 		const newRow = {
 			id: crypto.randomUUID(),
@@ -185,12 +277,13 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 			slug,
 			color,
 			sort_order: maxSortOrder + 1,
+			allowed_user_ids: JSON.stringify(allowedUserIds),
 			created_on: nowIso,
 			modified_on: nowIso,
 		};
 
 		await knex(TABLE_NAME).insert(newRow);
-		return newRow;
+		return formatPageRow(newRow);
 	};
 
 	const update = async (access, id, data = {}) => {
@@ -224,8 +317,20 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 			patch.color = sanitizeColor(data.color);
 		}
 
+		if (typeof data.allowed_user_ids !== "undefined") {
+			const nextAllowed = parseAllowedUserIds(data.allowed_user_ids);
+			const isAdmin = await isAdminAccess(access);
+			if (!isAdmin && nextAllowed.length > 0) {
+				throw new errs.PermissionError("Only admins can restrict page permissions");
+			}
+			if (isAdmin) {
+				patch.allowed_user_ids = JSON.stringify(nextAllowed);
+			}
+		}
+
 		await knex(TABLE_NAME).where({ id }).update(patch);
-		return knex(TABLE_NAME).where({ id }).first();
+		const updated = await knex(TABLE_NAME).where({ id }).first();
+		return formatPageRow(updated);
 	};
 
 	const reorder = async (access, orderedIds) => {
@@ -351,6 +456,7 @@ export {
 	DEFAULT_PAGE_SLUG,
 	TABLE_NAME,
 	createProxyPagesService,
+	parseAllowedUserIds,
 	sanitizeColor,
 	slugify,
 };

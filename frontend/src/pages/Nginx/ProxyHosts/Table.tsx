@@ -1,4 +1,12 @@
-import { IconDotsVertical, IconEdit, IconFileText, IconPower, IconTrash } from "@tabler/icons-react";
+import {
+	IconChartBar,
+	IconCopy,
+	IconDotsVertical,
+	IconEdit,
+	IconFileText,
+	IconPower,
+	IconTrash,
+} from "@tabler/icons-react";
 import { createColumnHelper, type SortingState, useTable } from "@tanstack/react-table";
 import { useMemo, useState } from "react";
 import type { ProxyHost } from "src/api/backend";
@@ -18,7 +26,14 @@ import { MANAGE, PROXY_HOSTS } from "src/modules/Permissions";
 // [3TECH-CUSTOM] Colored string indexes and page badge helpers
 import { ColoredIndexBadge } from "src/custom/ColoredIndexBadge";
 import { ct } from "src/custom/i18n";
-import { getHostIndexes, getHostPage, type ProxyPage } from "src/custom/types";
+import {
+	getHostIndexes,
+	getHostNotes,
+	getHostPage,
+	type HostHealthResult,
+	type HostTrafficSummary,
+	type ProxyPage,
+} from "src/custom/types";
 
 interface Props {
 	data: ProxyHost[];
@@ -26,7 +41,15 @@ interface Props {
 	isFetching?: boolean;
 	pages?: ProxyPage[];
 	showPageBadge?: boolean;
+	healthMap?: Record<string, HostHealthResult>;
+	trafficMap?: Record<string, HostTrafficSummary>;
+	selectedIds?: number[];
+	onToggleSelect?: (id: number) => void;
+	onToggleSelectAll?: () => void;
 	onIndexClick?: (indexText: string) => void;
+	onMoveToPage?: (hostId: number, pageId: string) => void;
+	onClone?: (host: ProxyHost) => void;
+	onTraffic?: (host: ProxyHost) => void;
 	onEdit?: (id: number) => void;
 	onDelete?: (id: number) => void;
 	onDisableToggle?: (id: number, enabled: boolean) => void;
@@ -38,7 +61,15 @@ export default function Table({
 	isFetching,
 	pages = [],
 	showPageBadge = false,
+	healthMap = {},
+	trafficMap = {},
+	selectedIds = [],
+	onToggleSelect,
+	onToggleSelectAll,
 	onIndexClick,
+	onMoveToPage,
+	onClone,
+	onTraffic,
 	onEdit,
 	onDelete,
 	onDisableToggle,
@@ -47,8 +78,35 @@ export default function Table({
 	isFiltered,
 }: Props) {
 	const columnHelper = createColumnHelper<Features, ProxyHost>();
+	const allVisibleSelected = data.length > 0 && data.every((row) => selectedIds.includes(row.id));
 	const columns = useMemo(
 		() => [
+			// [3TECH-CUSTOM] Bulk selection checkbox column
+			...(onToggleSelect
+				? [
+						columnHelper.display({
+							id: "select",
+							enableSorting: false,
+							header: () => (
+								<input
+									type="checkbox"
+									className="form-check-input m-0 align-middle"
+									checked={allVisibleSelected}
+									onChange={() => onToggleSelectAll?.()}
+								/>
+							),
+							cell: (info: any) => (
+								<input
+									type="checkbox"
+									className="form-check-input m-0 align-middle"
+									checked={selectedIds.includes(info.row.original.id)}
+									onChange={() => onToggleSelect(info.row.original.id)}
+								/>
+							),
+							meta: { className: "w-1" },
+						}),
+					]
+				: []),
 			columnHelper.accessor((row: any) => row.owner, {
 				id: "owner",
 				enableSorting: false,
@@ -70,7 +128,13 @@ export default function Table({
 				},
 				cell: (info: any) => {
 					const value = info.getValue();
-					return <DomainsFormatter domains={value.domainNames} createdOn={value.createdOn} />;
+					const notes = getHostNotes(value);
+					return (
+						<div>
+							<DomainsFormatter domains={value.domainNames} createdOn={value.createdOn} />
+							{notes ? <div className="small text-muted text-truncate">{notes}</div> : null}
+						</div>
+					);
 				},
 			}),
 			// [3TECH-CUSTOM] Show owning page badge when searching across all pages
@@ -148,6 +212,60 @@ export default function Table({
 					return <TrueFalseFormatter value={info.getValue()} trueLabel="online" falseLabel="offline" />;
 				},
 			}),
+			// [3TECH-CUSTOM] Live upstream reachability + latency badge
+			columnHelper.display({
+				id: "targetHealth",
+				enableSorting: false,
+				header: ct("host.health"),
+				cell: (info: any) => {
+					const host = info.row.original;
+					if (!host.enabled) {
+						return <span className="badge bg-secondary-lt">{ct("host.healthDisabled")}</span>;
+					}
+					const h = healthMap[String(host.id)];
+					if (!h) {
+						return <span className="text-muted small">—</span>;
+					}
+					if (h.reachable) {
+						return (
+							<span className="badge bg-success-lt" title={h.checkedAt}>
+								{ct("host.healthUp")} {h.latencyMs ?? ""}ms
+							</span>
+						);
+					}
+					return (
+						<span className="badge bg-danger-lt" title={h.error || "unreachable"}>
+							{ct("host.healthDown")}
+						</span>
+					);
+				},
+			}),
+			// [3TECH-CUSTOM] Compact 24h access log status breakdown
+			columnHelper.display({
+				id: "traffic",
+				enableSorting: false,
+				header: ct("host.traffic"),
+				cell: (info: any) => {
+					const host = info.row.original;
+					const stats = trafficMap[String(host.id)];
+					if (!stats || stats.total === 0) {
+						return <span className="text-muted small">0</span>;
+					}
+					return (
+						<button
+							type="button"
+							className="btn btn-sm btn-ghost-secondary p-0 px-1 d-inline-flex gap-1 align-items-center"
+							onClick={() => onTraffic?.(host)}
+						>
+							<span className="text-success small">{stats.s2xx}</span>
+							<span className="text-muted small">/</span>
+							<span className="text-warning small">{stats.s4xx}</span>
+							<span className="text-muted small">/</span>
+							<span className="text-danger small">{stats.s5xx}</span>
+						</button>
+					);
+				},
+			}),
 			columnHelper.display({
 				id: "id",
 				cell: (info: any) => {
@@ -181,6 +299,60 @@ export default function Table({
 									<T id="action.edit" />
 								</a>
 								<HasPermission section={PROXY_HOSTS} permission={MANAGE} hideError>
+									{onTraffic ? (
+										<a
+											className="dropdown-item"
+											href="#"
+											onClick={(e) => {
+												e.preventDefault();
+												onTraffic(info.row.original);
+											}}
+										>
+											<IconChartBar size={16} />
+											<span>{ct("host.traffic")}</span>
+										</a>
+									) : null}
+									{onClone ? (
+										<a
+											className="dropdown-item"
+											href="#"
+											onClick={(e) => {
+												e.preventDefault();
+												onClone(info.row.original);
+											}}
+										>
+											<IconCopy size={16} />
+											<span>{ct("host.clone")}</span>
+										</a>
+									) : null}
+									{onMoveToPage && pages.length > 1 ? (
+										<>
+											<div className="dropdown-divider" />
+											<span className="dropdown-header">{ct("host.moveToPage")}</span>
+											{pages.map((p) => (
+												<a
+													key={p.id}
+													className="dropdown-item"
+													href="#"
+													onClick={(e) => {
+														e.preventDefault();
+														onMoveToPage(info.row.original.id, p.id);
+													}}
+												>
+													<span
+														className="rounded-circle d-inline-block me-2"
+														style={{
+															width: "8px",
+															height: "8px",
+															backgroundColor: p.color,
+														}}
+													/>
+													<span>{p.name}</span>
+												</a>
+											))}
+											<div className="dropdown-divider" />
+										</>
+									) : null}
 									<a
 										className="dropdown-item"
 										href="#"
@@ -225,7 +397,25 @@ export default function Table({
 				},
 			}),
 		],
-		[columnHelper, pages, showPageBadge, onIndexClick, onEdit, onDisableToggle, onDelete, onLogs],
+		[
+			columnHelper,
+			allVisibleSelected,
+			selectedIds,
+			onToggleSelect,
+			onToggleSelectAll,
+			pages,
+			showPageBadge,
+			healthMap,
+			trafficMap,
+			onIndexClick,
+			onMoveToPage,
+			onClone,
+			onTraffic,
+			onEdit,
+			onDisableToggle,
+			onDelete,
+			onLogs,
+		],
 	);
 
 	const [sorting, setSorting] = useState<SortingState>([]);

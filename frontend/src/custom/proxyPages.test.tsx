@@ -9,6 +9,7 @@ import { ProxyPageTabs } from "./ProxyPageTabs";
 import {
 	getContrastTextColor,
 	getHostPageId,
+	matchesIndexFilter,
 	matchesProxyHostSearch,
 	type ProxyPage,
 	slugifyPageName,
@@ -94,13 +95,14 @@ describe("custom proxy page helpers", () => {
 		expect(getHostPageId(makeHost({ meta: { proxyPageId: "prod" } }), pages)).toBe("prod");
 	});
 
-	it("matches cross-page search across domain, forward host, port, index text, and page name", () => {
+	it("matches cross-page search across domain, forward host, port, notes, index text, and page name", () => {
 		const host = makeHost({
 			domainNames: ["api.3tech.local"],
 			forwardHost: "192.168.1.50",
 			forwardPort: 9443,
 			meta: {
 				proxyPageId: "prod",
+				notes: "Müşteri Billing Servisi",
 				proxyIndexes: [{ text: "CRITICAL", color: "#d63939" }],
 			},
 		});
@@ -108,9 +110,25 @@ describe("custom proxy page helpers", () => {
 		expect(matchesProxyHostSearch(host, "api.3tech", pages)).toBe(true);
 		expect(matchesProxyHostSearch(host, "192.168.1", pages)).toBe(true);
 		expect(matchesProxyHostSearch(host, "9443", pages)).toBe(true);
+		expect(matchesProxyHostSearch(host, "billing", pages)).toBe(true);
 		expect(matchesProxyHostSearch(host, "critical", pages)).toBe(true);
 		expect(matchesProxyHostSearch(host, "production", pages)).toBe(true);
 		expect(matchesProxyHostSearch(host, "nonexistent", pages)).toBe(false);
+	});
+
+	it("supports multi-index AND/OR filtering", () => {
+		const host = makeHost({
+			meta: {
+				proxyIndexes: [
+					{ text: "PROD", color: "#d63939" },
+					{ text: "API", color: "#206bc4" },
+				],
+			},
+		});
+		expect(matchesIndexFilter(host, ["PROD", "STAGING"], "any")).toBe(true);
+		expect(matchesIndexFilter(host, ["PROD", "STAGING"], "all")).toBe(false);
+		expect(matchesIndexFilter(host, ["PROD", "API"], "all")).toBe(true);
+		expect(matchesIndexFilter(host, [], "all")).toBe(true);
 	});
 });
 

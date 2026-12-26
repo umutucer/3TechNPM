@@ -1,10 +1,11 @@
-import { IconSearch, IconSettings, IconX } from "@tabler/icons-react";
+import { IconSearch, IconSettings, IconTags, IconX } from "@tabler/icons-react";
 import { Button, HasPermission } from "src/components";
 import { MANAGE, PROXY_HOSTS } from "src/modules/Permissions";
 import { ColoredIndexBadge } from "./ColoredIndexBadge";
 import { ct } from "./i18n";
+import { showIndexesManagerModal } from "./IndexesManagerModal";
 import { showProxyPagesModal } from "./ProxyPagesModal";
-import { type ColoredIndex, getContrastTextColor, type ProxyPage, sanitizeHexColor } from "./types";
+import { type ColoredIndex, getContrastTextColor, type IndexMatchMode, type ProxyPage, sanitizeHexColor } from "./types";
 
 interface ProxyPageTabsProps {
 	pages: ProxyPage[];
@@ -12,6 +13,9 @@ interface ProxyPageTabsProps {
 	pageCounts: Record<string, number>;
 	onSelectPage: (page: ProxyPage) => void;
 	searchQuery: string;
+	selectedIndexes?: string[];
+	indexMatchMode?: IndexMatchMode;
+	onToggleMatchMode?: (mode: IndexMatchMode) => void;
 	resultCount: number;
 	onClearSearch: () => void;
 	availableIndexes: ColoredIndex[];
@@ -24,13 +28,16 @@ export function ProxyPageTabs({
 	pageCounts,
 	onSelectPage,
 	searchQuery,
+	selectedIndexes = [],
+	indexMatchMode = "any",
+	onToggleMatchMode,
 	resultCount,
 	onClearSearch,
 	availableIndexes,
 	onIndexClick,
 }: ProxyPageTabsProps) {
-	const isCrossPageSearch = searchQuery.trim().length > 0;
-	const normalizedSearch = searchQuery.trim().toLowerCase();
+	const isCrossPageSearch = searchQuery.trim().length > 0 || selectedIndexes.length > 0;
+	const selectedSet = new Set(selectedIndexes.map((s) => s.toLowerCase()));
 
 	return (
 		<div className="border-bottom">
@@ -73,24 +80,13 @@ export function ProxyPageTabs({
 							>
 								<span
 									className="rounded-circle d-inline-block flex-shrink-0"
-									style={{
-										width: "10px",
-										height: "10px",
-										backgroundColor: pageColor,
-									}}
+									style={{ width: "10px", height: "10px", backgroundColor: pageColor }}
 									aria-hidden="true"
 								/>
 								<span>{page.name}</span>
 								<span
 									className={`badge rounded-pill ${isActive ? "" : "bg-secondary-lt"}`}
-									style={
-										isActive
-											? {
-													backgroundColor: pageColor,
-													color: countFg,
-												}
-											: undefined
-									}
+									style={isActive ? { backgroundColor: pageColor, color: countFg } : undefined}
 								>
 									{count}
 								</span>
@@ -99,15 +95,26 @@ export function ProxyPageTabs({
 					})}
 				</div>
 				<HasPermission section={PROXY_HOSTS} permission={MANAGE} hideError>
-					<Button
-						size="sm"
-						type="button"
-						className="d-inline-flex align-items-center gap-1"
-						onClick={() => showProxyPagesModal()}
-					>
-						<IconSettings size={15} />
-						<span>{ct("pages.manage")}</span>
-					</Button>
+					<div className="d-flex flex-wrap gap-1">
+						<Button
+							size="sm"
+							type="button"
+							className="d-inline-flex align-items-center gap-1"
+							onClick={() => showIndexesManagerModal()}
+						>
+							<IconTags size={15} />
+							<span>{ct("indexes.manage")}</span>
+						</Button>
+						<Button
+							size="sm"
+							type="button"
+							className="d-inline-flex align-items-center gap-1"
+							onClick={() => showProxyPagesModal()}
+						>
+							<IconSettings size={15} />
+							<span>{ct("pages.manage")}</span>
+						</Button>
+					</div>
 				</HasPermission>
 			</div>
 
@@ -115,23 +122,28 @@ export function ProxyPageTabs({
 				<div className="d-flex flex-wrap align-items-center gap-1 px-3 pb-2">
 					<span className="text-muted small me-1">{ct("pages.filterByIndex")}:</span>
 					{availableIndexes.map((idx) => {
-						const isActive = normalizedSearch === idx.text.toLowerCase();
+						const isActive =
+							selectedSet.has(idx.text.toLowerCase()) ||
+							(selectedSet.size === 0 && searchQuery.trim().toLowerCase() === idx.text.toLowerCase());
 						return (
 							<ColoredIndexBadge
 								key={`${idx.text}-${idx.color}`}
 								text={idx.text}
 								color={idx.color}
 								active={isActive}
-								onClick={() => {
-									if (isActive) {
-										onClearSearch();
-									} else {
-										onIndexClick(idx.text);
-									}
-								}}
+								onClick={() => onIndexClick(idx.text)}
 							/>
 						);
 					})}
+					{selectedIndexes.length >= 2 && onToggleMatchMode ? (
+						<button
+							type="button"
+							className="btn btn-sm btn-outline-secondary py-0 px-2 ms-1"
+							onClick={() => onToggleMatchMode(indexMatchMode === "all" ? "any" : "all")}
+						>
+							{indexMatchMode === "all" ? ct("pages.matchAll") : ct("pages.matchAny")}
+						</button>
+					) : null}
 				</div>
 			) : null}
 
