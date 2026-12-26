@@ -1,4 +1,6 @@
 import express from "express";
+// [3TECH-CUSTOM] Isolated custom routes
+import customRoutes from "../custom/routes.js";
 import { isCI } from "../lib/config.js";
 import errs from "../lib/error.js";
 import logRequest from "../lib/express/log-request.js";
@@ -61,6 +63,8 @@ router.use("/nginx/dead-hosts", deadHostsRoutes);
 router.use("/nginx/streams", streamsRoutes);
 router.use("/nginx/access-lists", accessListsRoutes);
 router.use("/nginx/certificates", certificatesHostsRoutes);
+// [3TECH-CUSTOM] Mount custom API routes
+router.use("/custom", customRoutes);
 
 // Only include CI routes if we're in a CI environment
 if (isCI()) {
