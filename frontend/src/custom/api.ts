@@ -45,3 +45,25 @@ export async function deleteProxyPage(id: string): Promise<DeleteProxyPageResult
 		url: `/custom/proxy-pages/${encodeURIComponent(id)}`,
 	});
 }
+
+export interface UpdateStatusResponse {
+	enabled: boolean;
+}
+
+export interface TriggerUpdateResponse {
+	triggered: boolean;
+	status: number;
+}
+
+export async function getUpdateStatus(): Promise<UpdateStatusResponse> {
+	return await api.get({
+		url: "/custom/update/status",
+	});
+}
+
+export async function triggerRemoteUpdate(requestedVersion?: string): Promise<TriggerUpdateResponse> {
+	return await api.post({
+		url: "/custom/update/trigger",
+		data: requestedVersion ? { requestedVersion } : {},
+	});
+}

@@ -10,6 +10,29 @@ services:
       - "80:80"
       - "81:81"
       - "443:443"
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+    environment:
+      # Optional: enable admin 1-click remote update button in footer
+      # Set UPDATE_WEBHOOK_URL=http://watchtower:8080/v1/update when using the autoupdate profile
+      UPDATE_WEBHOOK_URL: ${UPDATE_WEBHOOK_URL:-}
+      UPDATE_WEBHOOK_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}
     volumes:
       - ./data:/data
       - ./letsencrypt:/etc/letsencrypt
+
+  # Optional sidecar for zero-SSH 1-click updates:
+  # docker compose -f docker-compose.3tech.yml --profile autoupdate up -d
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: 3tech-npm-watchtower
+    profiles:
+      - autoupdate
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_HTTP_API_UPDATE: "true"
+      WATCHTOWER_HTTP_API_PERIODIC_POLLS: "false"
+      WATCHTOWER_HTTP_API_TOKEN: ${UPDATE_WEBHOOK_TOKEN:-}

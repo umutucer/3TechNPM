@@ -46,6 +46,10 @@ RUN TARGET="${TARGETPLATFORM:-$([ "$(uname -m)" = "aarch64" ] && echo "linux/arm
 EXPOSE 80 81 443
 
 COPY backend /app
+# [3TECH-CUSTOM] Stamp real upstream version from .version into /app/package.json without modifying Git files
+COPY .version /tmp/.version
+RUN node -e 'const fs = require("node:fs"); const v = fs.readFileSync("/tmp/.version", "utf8").trim(); const p = "/app/package.json"; const pkg = JSON.parse(fs.readFileSync(p, "utf8")); pkg.version = v; fs.writeFileSync(p, JSON.stringify(pkg, null, "\t") + "\n");' \
+	&& rm -f /tmp/.version
 COPY --from=frontend-builder /build/frontend/dist /app/frontend
 COPY docker/rootfs /
 

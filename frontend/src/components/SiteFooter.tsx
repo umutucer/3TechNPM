@@ -1,5 +1,7 @@
 import { useCheckVersion, useHealth } from "src/hooks";
 import { T } from "src/locale";
+// [3TECH-CUSTOM] Optional admin 1-click update trigger when webhook is configured
+import { UpdateTrigger } from "src/custom/UpdateTrigger";
 
 export function SiteFooter() {
 	const health = useHealth();
@@ -67,6 +69,8 @@ export function SiteFooter() {
 									>
 										<T id="update-available" data={{ latestVersion: versionData.latest }} />
 									</a>
+									{/* [3TECH-CUSTOM] Admin 1-click webhook update button */}
+									<UpdateTrigger latestVersion={versionData.latest} />
 								</li>
 							)}
 						</ul>

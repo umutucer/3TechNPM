@@ -43,6 +43,13 @@ const EN = {
 	"indexes.remove": "Remove index {text}",
 	"indexes.help": "Optional colored text tags shown in the Proxy Hosts table and included in cross-page search.",
 	"indexes.colorPicker": "Pick index color",
+	"update.button": "Update Now",
+	"update.confirm": "Trigger remote update to {version}?",
+	"update.confirmYes": "Confirm",
+	"update.confirmCancel": "Cancel",
+	"update.triggering": "Updating...",
+	"update.triggered": "Update webhook triggered.",
+	"update.failed": "Update failed: {error}",
 } as const;
 
 const TR: Record<keyof typeof EN, string> = {
@@ -89,6 +96,13 @@ const TR: Record<keyof typeof EN, string> = {
 	"indexes.remove": "{text} indeksini kaldır",
 	"indexes.help": "Proxy Hosts tablosunda gösterilen ve tüm sayfalarda aramaya dahil edilen renkli etiketler.",
 	"indexes.colorPicker": "İndeks rengi seç",
+	"update.button": "Şimdi Güncelle",
+	"update.confirm": "{version} sürümüne uzaktan güncelleme başlatılsın mı?",
+	"update.confirmYes": "Onayla",
+	"update.confirmCancel": "İptal",
+	"update.triggering": "Başlatılıyor...",
+	"update.triggered": "Güncelleme webhook'u tetiklendi.",
+	"update.failed": "Güncelleme başarısız: {error}",
 };
 
 export type CustomTranslationKey = keyof typeof EN;

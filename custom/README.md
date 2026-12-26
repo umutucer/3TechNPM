@@ -12,12 +12,13 @@ Bu repo, [Nginx Proxy Manager v2.17.1](https://github.com/NginxProxyManager/ngin
 - `scripts/sync-upstream.sh` — Güvenli upstream güncelleme/merge + doğrulama scripti.
 - `Dockerfile.3tech` ve `docker-compose.3tech.yml` — Üretim build ve çalışma yapılandırması.
 
-Upstream tarafında yalnızca **4 dosya** üzerinde `[3TECH-CUSTOM]` etiketli minimal kancalar (hook) bulunur:
+Upstream tarafında yalnızca **5 dosya** üzerinde `[3TECH-CUSTOM]` etiketli minimal kancalar (hook) bulunur:
 
 1. `backend/routes/main.js` — `/custom` alt yolunu bağlar.
 2. `frontend/src/pages/Nginx/ProxyHosts/TableWrapper.tsx` — Sayfa sekmeleri, `?page=<slug>` URL senkronizasyonu ve tüm sayfalarda çapraz arama.
 3. `frontend/src/pages/Nginx/ProxyHosts/Table.tsx` — Renkli string index sütunu ve çapraz aramada sayfa rozeti.
 4. `frontend/src/modals/ProxyHostModal.tsx` — Host için sayfa seçimi ve renkli string index düzenleyici (`meta.proxyPageId` / `meta.proxyIndexes`).
+5. `frontend/src/components/SiteFooter.tsx` — Güncelleme webhook'u yapılandırılmışsa admin için tek tıkla "Şimdi Güncelle" butonunu gösterir.
 
 > **Neden upstream dosyaları bozulmaz?**
 > - `backend/migrations/` ve `setting` tablosuna dokunulmaz.
@@ -46,6 +47,27 @@ Parametre verilmezse en son upstream tag'i otomatik seçilir. Script:
 3. `backup/pre-sync-<zaman>` güvenlik dalı oluşturur.
 4. Hedef sürümü `main` dalına merge eder. Çakışma olursa yalnızca `[3TECH-CUSTOM]` işaretli 4 dosyaya bakmanız yeterlidir.
 5. Backend ve frontend test, şema doğrulama, locale kontrolü, lint ve build adımlarını çalıştırır.
+
+## Sürüm Damgalama & Tek Tıkla Güncelleme (Watchtower / Webhook)
+
+- `Dockerfile.3tech` build sırasında `.version` (`2.17.1`) değerini `/app/package.json` içine otomatik işler; böylece footer ve `GET /api/version/check` yanlış `v2.0.0 → v2.17.1` uyarısı üretmez.
+- Admin kullanıcılar için opsiyonel tek tıkla uzaktan güncelleme desteklenir (`backend/custom/updater.js`):
+  - `GET /api/custom/update/status` (`settings:update` izni) → `{ enabled }`
+  - `POST /api/custom/update/trigger` (`settings:update` izni) → `UPDATE_WEBHOOK_URL` adresine sunucu tarafından `POST` gönderir (opsiyonel `UPDATE_WEBHOOK_TOKEN` Bearer başlığı tarayıcıya hiç gönderilmez).
+
+### Registry Push & Watchtower Kurulumu
+
+```bash
+# 1. Özel imajı build edip registry'ye gönderin
+IMAGE_NAME=ghcr.io/orginiz/3tech-nginx-proxy-manager:latest ./scripts/build-and-push.sh
+
+# 2. Sunucuda Watchtower profili ile başlatın (docker-compose.3tech.yml içinde image'ı kendi registry imajınızla eşleyin)
+export UPDATE_WEBHOOK_URL=http://watchtower:8080/v1/update
+export UPDATE_WEBHOOK_TOKEN=guclu-bir-token
+docker compose -f docker-compose.3tech.yml --profile autoupdate up -d
+```
+
+Bu kurulumda yeni bir sürüm çıktığında admin arayüzünün alt bilgisindeki **Şimdi Güncelle** butonu Watchtower HTTP API'sini tetikler ve SSH gerekmeden yeni imajı çeker.
 
 ## Docker ile Çalıştırma
 
