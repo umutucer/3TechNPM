@@ -135,7 +135,12 @@ const sanitizeColor = (color) => {
  * @param {Function} options.getDb
  * @param {Function} options.getProxyHostModel
  */
-const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
+const createProxyPagesService = ({
+	getDb,
+	getProxyHostModel,
+	getRedirectionHostModel,
+	getStreamModel,
+}) => {
 	const initPromises = new WeakMap();
 
 	const ensureTable = async () => {
@@ -403,20 +408,27 @@ const createProxyPagesService = ({ getDb, getProxyHostModel }) => {
 
 		const fallbackPageId = remaining[0].id;
 
-		// Reassign hosts using Objection model so JSON handling works across SQLite, MySQL, and PostgreSQL
-		const ProxyHostModel = await getProxyHostModel();
-		const hosts = await ProxyHostModel.query().where("is_deleted", 0);
-		for (const host of hosts) {
-			const meta = host.meta && typeof host.meta === "object" ? host.meta : {};
-			if (meta.proxy_page_id === id) {
-				await ProxyHostModel.query()
-					.where({ id: host.id })
-					.patch({
-						meta: {
-							...meta,
-							proxy_page_id: fallbackPageId,
-						},
-					});
+		// Reassign hosts using Objection models so JSON handling works across SQLite, MySQL, and PostgreSQL
+		const modelsToReassign = [
+			getProxyHostModel,
+			getRedirectionHostModel,
+			getStreamModel,
+		].filter((fn) => typeof fn === "function");
+		for (const getModel of modelsToReassign) {
+			const Model = await getModel();
+			const rows = await Model.query().where("is_deleted", 0);
+			for (const row of rows) {
+				const meta = row.meta && typeof row.meta === "object" ? row.meta : {};
+				if (meta.proxy_page_id === id) {
+					await Model.query()
+						.where({ id: row.id })
+						.patch({
+							meta: {
+								...meta,
+								proxy_page_id: fallbackPageId,
+							},
+						});
+				}
 			}
 		}
 
@@ -446,6 +458,14 @@ const proxyPagesService = createProxyPagesService({
 	getProxyHostModel: async () => {
 		const { default: ProxyHost } = await import("../models/proxy_host.js");
 		return ProxyHost;
+	},
+	getRedirectionHostModel: async () => {
+		const { default: RedirectionHost } = await import("../models/redirection_host.js");
+		return RedirectionHost;
+	},
+	getStreamModel: async () => {
+		const { default: Stream } = await import("../models/stream.js");
+		return Stream;
 	},
 });
 

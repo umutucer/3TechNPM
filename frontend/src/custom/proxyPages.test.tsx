@@ -11,6 +11,8 @@ import {
 	getHostPageId,
 	matchesIndexFilter,
 	matchesProxyHostSearch,
+	matchesRedirectionHostSearch,
+	matchesStreamSearch,
 	type ProxyPage,
 	slugifyPageName,
 } from "./types";
@@ -129,6 +131,32 @@ describe("custom proxy page helpers", () => {
 		expect(matchesIndexFilter(host, ["PROD", "STAGING"], "all")).toBe(false);
 		expect(matchesIndexFilter(host, ["PROD", "API"], "all")).toBe(true);
 		expect(matchesIndexFilter(host, [], "all")).toBe(true);
+	});
+
+	it("matches cross-page search for redirection hosts and streams", () => {
+		expect(
+			matchesRedirectionHostSearch(
+				{
+					domainNames: ["old.example.com"],
+					forwardDomainName: "new.example.com",
+					meta: { proxyPageId: "prod", notes: "Legacy redirect", proxyIndexes: [{ text: "SEO", color: "#206bc4" }] },
+				} as any,
+				"seo",
+				pages,
+			),
+		).toBe(true);
+		expect(
+			matchesStreamSearch(
+				{
+					incomingPort: 5432,
+					forwardingHost: "db.internal",
+					forwardingPort: 5432,
+					meta: { proxyPageId: "prod", notes: "Postgres tunnel", proxyIndexes: [{ text: "DB", color: "#ae3ec9" }] },
+				} as any,
+				"postgres",
+				pages,
+			),
+		).toBe(true);
 	});
 });
 

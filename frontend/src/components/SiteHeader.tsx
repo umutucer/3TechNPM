@@ -36,7 +36,8 @@ export function SiteHeader() {
 								alt="Logo"
 							/>
 						</div>
-						Nginx Proxy Manager
+						{/* [3TECH-CUSTOM] 3TechNPM branding */}
+						3TechNPM
 					</NavLink>
 				</div>
 				<div className="navbar-nav flex-row order-md-last">

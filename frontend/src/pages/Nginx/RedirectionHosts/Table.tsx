@@ -14,17 +14,35 @@ import { type Features, features } from "src/components/Table/features";
 import { TableLayout } from "src/components/Table/TableLayout";
 import { intl, T } from "src/locale";
 import { MANAGE, REDIRECTION_HOSTS } from "src/modules/Permissions";
+// [3TECH-CUSTOM] Colored string indexes, page badge, and notes helpers
+import { ColoredIndexBadge } from "src/custom/ColoredIndexBadge";
+import { ct } from "src/custom/i18n";
+import { getHostIndexes, getHostNotes, getHostPage, type ProxyPage } from "src/custom/types";
 
 interface Props {
 	data: RedirectionHost[];
 	isFiltered?: boolean;
 	isFetching?: boolean;
+	pages?: ProxyPage[];
+	showPageBadge?: boolean;
+	onIndexClick?: (indexText: string) => void;
 	onEdit?: (id: number) => void;
 	onDelete?: (id: number) => void;
 	onDisableToggle?: (id: number, enabled: boolean) => void;
 	onNew?: () => void;
 }
-export default function Table({ data, isFetching, onEdit, onDelete, onDisableToggle, onNew, isFiltered }: Props) {
+export default function Table({
+	data,
+	isFetching,
+	pages = [],
+	showPageBadge = false,
+	onIndexClick,
+	onEdit,
+	onDelete,
+	onDisableToggle,
+	onNew,
+	isFiltered,
+}: Props) {
 	const columnHelper = createColumnHelper<Features, RedirectionHost>();
 	const columns = useMemo(
 		() => [
@@ -49,7 +67,52 @@ export default function Table({ data, isFetching, onEdit, onDelete, onDisableTog
 				},
 				cell: (info: any) => {
 					const value = info.getValue();
-					return <DomainsFormatter domains={value.domainNames} createdOn={value.createdOn} />;
+					const notes = getHostNotes(value);
+					return (
+						<div>
+							<DomainsFormatter domains={value.domainNames} createdOn={value.createdOn} />
+							{notes ? <div className="small text-muted text-truncate">{notes}</div> : null}
+						</div>
+					);
+				},
+			}),
+			// [3TECH-CUSTOM] Show owning page badge when searching across all pages
+			...(showPageBadge && pages.length > 0
+				? [
+						columnHelper.accessor((row: any): any => getHostPage(row, pages)?.name ?? "", {
+							id: "page",
+							header: ct("pages.column"),
+							cell: (info: any) => {
+								const page = getHostPage(info.row.original, pages);
+								if (!page) {
+									return null;
+								}
+								return <ColoredIndexBadge text={page.name} color={page.color} />;
+							},
+						}),
+					]
+				: []),
+			// [3TECH-CUSTOM] Colored string indexes column
+			columnHelper.accessor((row: any): any => getHostIndexes(row)[0]?.text ?? "", {
+				id: "indexes",
+				header: ct("indexes.column"),
+				cell: (info: any) => {
+					const indexes = getHostIndexes(info.row.original);
+					if (!indexes.length) {
+						return null;
+					}
+					return (
+						<div className="d-flex flex-wrap gap-1">
+							{indexes.map((idx) => (
+								<ColoredIndexBadge
+									key={idx.text}
+									text={idx.text}
+									color={idx.color}
+									onClick={onIndexClick ? () => onIndexClick(idx.text) : undefined}
+								/>
+							))}
+						</div>
+					);
 				},
 			}),
 			columnHelper.accessor((row: any) => row.forwardHttpCode, {
@@ -154,7 +217,7 @@ export default function Table({ data, isFetching, onEdit, onDelete, onDisableTog
 				},
 			}),
 		],
-		[columnHelper, onEdit, onDisableToggle, onDelete],
+		[columnHelper, pages, showPageBadge, onIndexClick, onEdit, onDisableToggle, onDelete],
 	);
 
 	const [sorting, setSorting] = useState<SortingState>([]);

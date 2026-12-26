@@ -1,4 +1,8 @@
-import type { ProxyHost } from "src/api/backend";
+import type { ProxyHost, RedirectionHost, Stream } from "src/api/backend";
+
+export interface HostWithMeta {
+	meta?: Record<string, any>;
+}
 
 export interface ProxyPage {
 	id: string;
@@ -184,7 +188,7 @@ export function getContrastTextColor(hex: string): "#ffffff" | "#1e293b" {
 	return luminance > 0.4 ? "#1e293b" : "#ffffff";
 }
 
-export function getHostPageId(host: ProxyHost, pages: ProxyPage[]): string {
+export function getHostPageId(host: HostWithMeta, pages: ProxyPage[]): string {
 	const fallbackId = pages[0]?.id ?? "default";
 	const meta = (host?.meta ?? {}) as ProxyHostCustomMeta;
 	const rawPageId = meta.proxyPageId ?? meta.proxy_page_id;
@@ -196,17 +200,17 @@ export function getHostPageId(host: ProxyHost, pages: ProxyPage[]): string {
 	return fallbackId;
 }
 
-export function getHostPage(host: ProxyHost, pages: ProxyPage[]): ProxyPage | undefined {
+export function getHostPage(host: HostWithMeta, pages: ProxyPage[]): ProxyPage | undefined {
 	const pageId = getHostPageId(host, pages);
 	return pages.find((p) => p.id === pageId) ?? pages[0];
 }
 
-export function getHostNotes(host?: Partial<ProxyHost> | null): string {
+export function getHostNotes(host?: HostWithMeta | null): string {
 	const meta = (host?.meta ?? {}) as ProxyHostCustomMeta;
 	return typeof meta.notes === "string" ? meta.notes.trim() : "";
 }
 
-export function getHostIndexes(host?: Partial<ProxyHost> | null): ColoredIndex[] {
+export function getHostIndexes(host?: HostWithMeta | null): ColoredIndex[] {
 	const meta = (host?.meta ?? {}) as ProxyHostCustomMeta;
 	const raw = meta.proxyIndexes ?? meta.proxy_indexes;
 	if (!Array.isArray(raw)) {
@@ -235,7 +239,7 @@ export function getHostIndexes(host?: Partial<ProxyHost> | null): ColoredIndex[]
 	return result;
 }
 
-export function collectExistingIndexes(hosts: ProxyHost[] = []): ColoredIndex[] {
+export function collectExistingIndexes(hosts: HostWithMeta[] = []): ColoredIndex[] {
 	const seen = new Set<string>();
 	const result: ColoredIndex[] = [];
 	for (const host of hosts) {
@@ -251,7 +255,7 @@ export function collectExistingIndexes(hosts: ProxyHost[] = []): ColoredIndex[] 
 }
 
 export function matchesIndexFilter(
-	host: ProxyHost,
+	host: HostWithMeta,
 	selectedIndexes: string[],
 	matchMode: IndexMatchMode = "any",
 ): boolean {
@@ -268,6 +272,20 @@ export function matchesIndexFilter(
 		: selectedKeys.some((key) => hostKeys.has(key));
 }
 
+function matchesCommonMetaSearch(host: HostWithMeta, query: string, pages: ProxyPage[] = []): boolean {
+	if (getHostNotes(host).toLowerCase().includes(query)) {
+		return true;
+	}
+	if (getHostIndexes(host).some((idx) => idx.text.toLowerCase().includes(query))) {
+		return true;
+	}
+	const page = getHostPage(host, pages);
+	if (page && (page.name.toLowerCase().includes(query) || page.slug.toLowerCase().includes(query))) {
+		return true;
+	}
+	return false;
+}
+
 export function matchesProxyHostSearch(host: ProxyHost, rawQuery: string, pages: ProxyPage[] = []): boolean {
 	const query = rawQuery.toLowerCase().trim();
 	if (!query) {
@@ -282,15 +300,40 @@ export function matchesProxyHostSearch(host: ProxyHost, rawQuery: string, pages:
 	if (`${host.forwardPort}`.includes(query)) {
 		return true;
 	}
-	if (getHostNotes(host).toLowerCase().includes(query)) {
+	return matchesCommonMetaSearch(host, query, pages);
+}
+
+export function matchesRedirectionHostSearch(
+	host: RedirectionHost,
+	rawQuery: string,
+	pages: ProxyPage[] = [],
+): boolean {
+	const query = rawQuery.toLowerCase().trim();
+	if (!query) {
 		return true;
 	}
-	if (getHostIndexes(host).some((idx) => idx.text.toLowerCase().includes(query))) {
+	if (host.domainNames?.some((domain) => domain.toLowerCase().includes(query))) {
 		return true;
 	}
-	const page = getHostPage(host, pages);
-	if (page && (page.name.toLowerCase().includes(query) || page.slug.toLowerCase().includes(query))) {
+	if (host.forwardDomainName?.toLowerCase().includes(query)) {
 		return true;
 	}
-	return false;
+	return matchesCommonMetaSearch(host, query, pages);
+}
+
+export function matchesStreamSearch(host: Stream, rawQuery: string, pages: ProxyPage[] = []): boolean {
+	const query = rawQuery.toLowerCase().trim();
+	if (!query) {
+		return true;
+	}
+	if (`${host.incomingPort}`.includes(query)) {
+		return true;
+	}
+	if (`${host.forwardingPort}`.includes(query)) {
+		return true;
+	}
+	if (host.forwardingHost?.toLowerCase().includes(query)) {
+		return true;
+	}
+	return matchesCommonMetaSearch(host, query, pages);
 }

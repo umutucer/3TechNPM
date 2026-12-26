@@ -2,7 +2,7 @@ import { IconSettings } from "@tabler/icons-react";
 import cn from "classnames";
 import EasyModal, { type InnerModalProps } from "ez-modal-react";
 import { Field, Form } from "formik";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Alert } from "react-bootstrap";
 import Modal from "react-bootstrap/Modal";
 import {
@@ -14,22 +14,31 @@ import {
 	SSLOptionsFields,
 } from "src/components";
 import { FormModal } from "src/components/Form";
-import { useRedirectionHost, useSetRedirectionHost, useUser } from "src/hooks";
+import { useRedirectionHost, useRedirectionHosts, useSetRedirectionHost, useUser } from "src/hooks";
+// [3TECH-CUSTOM] Page assignment, colored string indexes, and notes
+import { ProxyHostMetaFields } from "src/custom/ProxyHostMetaFields";
+import { collectExistingIndexes, getHostIndexes, getHostNotes } from "src/custom/types";
+import { useProxyPages } from "src/custom/useProxyPages";
 import { T } from "src/locale";
 import { validateString } from "src/modules/Validations";
 import { showObjectSuccess } from "src/notifications";
 
-const showRedirectionHostModal = (id: number | "new") => {
-	EasyModal.show(RedirectionHostModal, { id });
+const showRedirectionHostModal = (id: number | "new", options?: { defaultPageId?: string }) => {
+	EasyModal.show(RedirectionHostModal, { id, defaultPageId: options?.defaultPageId } as any);
 };
 
 interface Props extends InnerModalProps {
 	id: number | "new";
+	defaultPageId?: string;
 }
-const RedirectionHostModal = EasyModal.create(({ id, visible, remove }: Props) => {
+const RedirectionHostModal = EasyModal.create(({ id, defaultPageId, visible, remove }: Props) => {
 	const { data: currentUser, isLoading: userIsLoading, error: userError } = useUser("me");
 	const { data, isLoading, error } = useRedirectionHost(id);
 	const { mutate: setRedirectionHost } = useSetRedirectionHost();
+	// [3TECH-CUSTOM] Load pages and existing redirection hosts for index suggestions
+	const { data: pages = [] } = useProxyPages();
+	const { data: allHosts = [] } = useRedirectionHosts(["owner", "certificate"]);
+	const existingIndexes = useMemo(() => collectExistingIndexes(allHosts), [allHosts]);
 	const [errorMsg, setErrorMsg] = useState<ReactNode | null>(null);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -49,6 +58,17 @@ const RedirectionHostModal = EasyModal.create(({ id, visible, remove }: Props) =
 			delete payload.advanced_config;
 			delete payload.advancedConfig;
 		}
+
+		// [3TECH-CUSTOM] Persist normalized page assignment, colored string indexes, and notes in meta
+		const rawMeta = { ...(values.meta || {}) };
+		delete rawMeta.proxy_page_id;
+		delete rawMeta.proxy_indexes;
+		payload.meta = {
+			...rawMeta,
+			proxyPageId: rawMeta.proxyPageId || defaultPageId || pages[0]?.id || "default",
+			proxyIndexes: getHostIndexes({ meta: rawMeta }),
+			notes: typeof rawMeta.notes === "string" ? rawMeta.notes.trim() : "",
+		};
 
 		setRedirectionHost(payload, {
 			onError: (err: any) => setErrorMsg(<T id={err.message} />),
@@ -97,7 +117,17 @@ const RedirectionHostModal = EasyModal.create(({ id, visible, remove }: Props) =
 							hstsSubdomains: data?.hstsSubdomains || false,
 							// Advanced tab
 							advancedConfig: data?.advancedConfig || "",
-							meta: data?.meta || {},
+							meta: {
+								...(data?.meta || {}),
+								proxyPageId:
+									(data?.meta?.proxyPageId as string | undefined) ||
+									(data?.meta?.proxy_page_id as string | undefined) ||
+									defaultPageId ||
+									pages[0]?.id ||
+									"default",
+								proxyIndexes: getHostIndexes(data),
+								notes: getHostNotes(data),
+							},
 						} as any
 					}
 					onSubmit={onSubmit}
@@ -274,6 +304,12 @@ const RedirectionHostModal = EasyModal.create(({ id, visible, remove }: Props) =
 														</div>
 													)}
 												</Field>
+												{/* [3TECH-CUSTOM] Page assignment, colored string indexes, and notes */}
+												<ProxyHostMetaFields
+													pages={pages}
+													existingIndexes={existingIndexes}
+													showDockerPicker={false}
+												/>
 												<div className="my-3">
 													<h4 className="py-2">
 														<T id="options" />

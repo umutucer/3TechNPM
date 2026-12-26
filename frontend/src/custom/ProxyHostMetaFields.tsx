@@ -9,11 +9,20 @@ import { useDockerTargets } from "./useProxyPages";
 interface ProxyHostMetaFieldsProps {
 	pages: ProxyPage[];
 	existingIndexes: ColoredIndex[];
+	showDockerPicker?: boolean;
+	forwardHostField?: string;
+	forwardPortField?: string;
 }
 
-export function ProxyHostMetaFields({ pages, existingIndexes }: ProxyHostMetaFieldsProps) {
+export function ProxyHostMetaFields({
+	pages,
+	existingIndexes,
+	showDockerPicker = true,
+	forwardHostField = "forwardHost",
+	forwardPortField = "forwardPort",
+}: ProxyHostMetaFieldsProps) {
 	const { values, setFieldValue } = useFormikContext<any>();
-	const { data: dockerDiscovery } = useDockerTargets();
+	const { data: dockerDiscovery } = useDockerTargets({ enabled: showDockerPicker });
 	const [draftText, setDraftText] = useState("");
 	const [draftColor, setDraftColor] = useState<string>(PRESET_COLORS[1]);
 
@@ -207,7 +216,7 @@ export function ProxyHostMetaFields({ pages, existingIndexes }: ProxyHostMetaFie
 				/>
 			</div>
 
-			{dockerDiscovery?.available && dockerDiscovery.targets.length > 0 ? (
+			{showDockerPicker && dockerDiscovery?.available && dockerDiscovery.targets.length > 0 ? (
 				<div className="mb-3">
 					<div className="form-label small text-muted mb-1">{ct("docker.label")}</div>
 					<div className="d-flex flex-wrap gap-1">
@@ -221,8 +230,8 @@ export function ProxyHostMetaFields({ pages, existingIndexes }: ProxyHostMetaFie
 									className="btn btn-sm btn-outline-secondary py-0 px-2"
 									title={ct("docker.use", { host, port })}
 									onClick={() => {
-										setFieldValue("forwardHost", host);
-										setFieldValue("forwardPort", port);
+										setFieldValue(forwardHostField, host);
+										setFieldValue(forwardPortField, port);
 									}}
 								>
 									{target.name}:{port}

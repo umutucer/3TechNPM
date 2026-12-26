@@ -1,10 +1,19 @@
 import { IconHelp, IconSearch } from "@tabler/icons-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo } from "react";
 import Alert from "react-bootstrap/Alert";
 import { deleteRedirectionHost, toggleRedirectionHost } from "src/api/backend";
 import { Button, HasPermission, LoadingPage } from "src/components";
 import { useRedirectionHosts } from "src/hooks";
+// [3TECH-CUSTOM] Page tabs, URL filters, and colored string indexes
+import { ProxyPageTabs } from "src/custom/ProxyPageTabs";
+import {
+	collectExistingIndexes,
+	getHostPageId,
+	matchesIndexFilter,
+	matchesRedirectionHostSearch,
+} from "src/custom/types";
+import { useProxyPageNavigation, useProxyPages } from "src/custom/useProxyPages";
 import { T } from "src/locale";
 import { showDeleteConfirmModal, showHelpModal, showRedirectionHostModal } from "src/modals";
 import { MANAGE, REDIRECTION_HOSTS } from "src/modules/Permissions";
@@ -13,8 +22,34 @@ import Table from "./Table";
 
 export default function TableWrapper() {
 	const queryClient = useQueryClient();
-	const [search, setSearch] = useState("");
 	const { isFetching, isLoading, isError, error, data } = useRedirectionHosts(["owner", "certificate"]);
+	// [3TECH-CUSTOM] Page management and URL filter state
+	const { data: pages = [] } = useProxyPages();
+	const {
+		activePage,
+		selectPage,
+		searchQuery: search,
+		setSearchQuery: setSearch,
+		selectedIndexes,
+		toggleIndexFilter,
+		indexMatchMode,
+		setIndexMatchMode,
+		clearFilters,
+	} = useProxyPageNavigation(pages);
+
+	const pageCounts = useMemo(() => {
+		const counts: Record<string, number> = {};
+		for (const page of pages) {
+			counts[page.id] = 0;
+		}
+		for (const host of data ?? []) {
+			const pageId = getHostPageId(host, pages);
+			counts[pageId] = (counts[pageId] ?? 0) + 1;
+		}
+		return counts;
+	}, [data, pages]);
+
+	const availableIndexes = useMemo(() => collectExistingIndexes(data ?? []), [data]);
 
 	if (isLoading) {
 		return <LoadingPage />;
@@ -36,17 +71,18 @@ export default function TableWrapper() {
 		showObjectSuccess("redirection-host", enabled ? "enabled" : "disabled");
 	};
 
-	let filtered = null;
-	if (search && data) {
-		filtered = data?.filter((item) => {
-			return (
-				item.domainNames.some((domain: string) => domain.toLowerCase().includes(search)) ||
-				item.forwardDomainName.toLowerCase().includes(search)
-			);
-		});
-	} else if (search !== "") {
-		// this can happen if someone deletes the last item while searching
-		setSearch("");
+	// [3TECH-CUSTOM] Cross-page search/index filter when active; single-page filter otherwise
+	const normalizedSearch = search.toLowerCase().trim();
+	const isCrossPageSearch = normalizedSearch.length > 0 || selectedIndexes.length > 0;
+	let displayedHosts = data ?? [];
+	if (isCrossPageSearch && data) {
+		displayedHosts = data.filter(
+			(item) =>
+				matchesRedirectionHostSearch(item, normalizedSearch, pages) &&
+				matchesIndexFilter(item, selectedIndexes, indexMatchMode),
+		);
+	} else if (data && activePage) {
+		displayedHosts = data.filter((item) => getHostPageId(item, pages) === activePage.id);
 	}
 
 	return (
@@ -72,7 +108,8 @@ export default function TableWrapper() {
 											type="text"
 											className="form-control form-control-sm"
 											autoComplete="off"
-											onChange={(e: any) => setSearch(e.target.value.toLowerCase().trim())}
+											value={search}
+											onChange={(e: any) => setSearch(e.target.value)}
 										/>
 									</div>
 								) : null}
@@ -84,7 +121,7 @@ export default function TableWrapper() {
 										<Button
 											size="sm"
 											className="btn-yellow"
-											onClick={() => showRedirectionHostModal("new")}
+											onClick={() => showRedirectionHostModal("new", { defaultPageId: activePage?.id })}
 										>
 											<T id="object.add" tData={{ object: "redirection-host" }} />
 										</Button>
@@ -94,10 +131,30 @@ export default function TableWrapper() {
 						</div>
 					</div>
 				</div>
+				{/* [3TECH-CUSTOM] Page tabs and colored index filter chips */}
+				{pages.length > 0 ? (
+					<ProxyPageTabs
+						pages={pages}
+						activePage={activePage}
+						pageCounts={pageCounts}
+						onSelectPage={selectPage}
+						searchQuery={search}
+						selectedIndexes={selectedIndexes}
+						indexMatchMode={indexMatchMode}
+						onToggleMatchMode={setIndexMatchMode}
+						resultCount={displayedHosts.length}
+						onClearSearch={clearFilters}
+						availableIndexes={availableIndexes}
+						onIndexClick={toggleIndexFilter}
+					/>
+				) : null}
 				<Table
-					data={filtered ?? data ?? []}
-					isFiltered={!!search}
+					data={displayedHosts}
+					isFiltered={isCrossPageSearch}
 					isFetching={isFetching}
+					pages={pages}
+					showPageBadge={isCrossPageSearch}
+					onIndexClick={toggleIndexFilter}
 					onEdit={(id: number) => showRedirectionHostModal(id)}
 					onDelete={(id: number) =>
 						showDeleteConfirmModal({
@@ -108,7 +165,7 @@ export default function TableWrapper() {
 						})
 					}
 					onDisableToggle={handleDisableToggle}
-					onNew={() => showRedirectionHostModal("new")}
+					onNew={() => showRedirectionHostModal("new", { defaultPageId: activePage?.id })}
 				/>
 			</div>
 		</div>

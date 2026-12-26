@@ -35,6 +35,10 @@ Upstream tarafında yalnızca `[3TECH-CUSTOM]` etiketli minimal kancalar bulunur
 9. **Opsiyonel Docker Hedef Seçici**: `docker-compose.3tech.yml` içinde `/var/run/docker.sock:/var/run/docker.sock:ro` satırı açıldığında çalışan konteynerler Proxy Host modalında hızlı seçim olarak görünür.
 10. **Sürüm Damgalama & Tek Tıkla Güncelleme**: Build sırasında `.version` değeri `/app/package.json` içine yazılır; Watchtower/webhook tanımlandığında admin footer'ında **Şimdi Güncelle** butonu görünür.
 
+- `docker-compose.3tech.yml` içinde `/var/run/docker.sock:/var/run/docker.sock:ro` salt-okunur bağlandığında çalışan konteynerler Proxy Host ve Stream modallarında hızlı seçim olarak görünür.
+- **3TechNPM Marka & Varsayılan Türkçe**: `frontend/index.html` (`<html lang="tr">`, `<title>3TechNPM</title>`) ve `SiteHeader.tsx` güncellendi.
+- **Redirection Hosts & Streams**: Sayfa sekmeleri (`?page=`), renkli string indeksler, çoklu `VE/VEYA` filtresi ve notlar **Redirection Hosts** ve **Streams** ekranlarına da genişletildi.
+
 ## Upstream Güncelleme & Docker
 
 ```bash
@@ -45,5 +49,5 @@ Upstream tarafında yalnızca `[3TECH-CUSTOM]` etiketli minimal kancalar bulunur
 docker compose -f docker-compose.3tech.yml up -d --build
 
 # Registry'ye build & push
-IMAGE_NAME=ghcr.io/orginiz/3tech-nginx-proxy-manager:latest ./scripts/build-and-push.sh
+IMAGE_NAME=ghcr.io/umutucer/3technpm:latest ./scripts/build-and-push.sh
 ```
