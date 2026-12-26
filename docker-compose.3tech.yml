@@ -1,5 +1,6 @@
 services:
   app:
+    image: 3tech-nginx-proxy-manager:latest
     build:
       context: .
       dockerfile: Dockerfile.3tech

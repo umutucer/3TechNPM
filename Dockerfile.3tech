@@ -1,16 +1,17 @@
 # 3TechNginx multi-stage Dockerfile based on NPM v2.17.1 docker/Dockerfile
+ARG BASE_IMAGE=nginxproxymanager/nginx-full:certbot-node
+
 # Stage 1: Build frontend with Node 22 + Yarn
 FROM node:22-bookworm AS frontend-builder
 
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/yarn.lock ./
-RUN yarn install --frozen-lockfile
+RUN ok=0; for i in 1 2 3; do yarn install --frozen-lockfile --network-concurrency 1 --network-timeout 100000 && ok=1 && break || sleep 2; done; [ "$ok" -eq 1 ]
 
 COPY frontend/ ./
 RUN yarn locale-compile && yarn build
 
 # Stage 2: Production runtime mirroring upstream docker/Dockerfile
-ARG BASE_IMAGE=nginxproxymanager/nginx-full:certbot-node
 FROM nginxproxymanager/testca AS testca
 FROM $BASE_IMAGE
 
@@ -39,7 +40,8 @@ RUN echo "fs.file-max = 65535" > /etc/sysctl.conf \
 
 # s6 overlay
 COPY docker/scripts/install-s6 /tmp/install-s6
-RUN /tmp/install-s6 "${TARGETPLATFORM}" && rm -f /tmp/install-s6
+RUN TARGET="${TARGETPLATFORM:-$([ "$(uname -m)" = "aarch64" ] && echo "linux/arm64" || echo "linux/amd64")}" \
+	&& /tmp/install-s6 "$TARGET" && rm -f /tmp/install-s6
 
 EXPOSE 80 81 443
 
@@ -53,7 +55,7 @@ WORKDIR /etc/ssl/certs
 RUN ln -s NginxProxyManager.crt 1d0e3f10.0 && update-ca-certificates
 
 WORKDIR /app
-RUN yarn install \
+RUN ok=0; for i in 1 2 3; do yarn install --network-concurrency 1 --network-timeout 100000 && ok=1 && break || sleep 2; done; [ "$ok" -eq 1 ] \
 	&& yarn cache clean
 
 # Remove frontend service not required for prod, dev nginx config as well
