@@ -362,10 +362,10 @@
     "@formatjs/cli-native-win32-arm64" "1.1.1"
     "@formatjs/cli-native-win32-x64" "1.1.34"
 
-"@formatjs/fast-memoize@3.1.7":
-  version "3.1.7"
-  resolved "https://registry.yarnpkg.com/@formatjs/fast-memoize/-/fast-memoize-3.1.7.tgz#5f79b3756e4bcb5faee47b3a2f01216e1212c9e4"
-  integrity sha512-zXfhLpvA6T7+efdt9JLbBwZ00tT7NsBMDVnDu8rpHeNNv8KfRZAMo2gkG0k9lK/Nzc//3kJ9pImsfuJxk3KhUA==
+"@formatjs/fast-memoize@3.1.8":
+  version "3.1.8"
+  resolved "https://registry.yarnpkg.com/@formatjs/fast-memoize/-/fast-memoize-3.1.8.tgz#1442251fe4107ba127904c22a815fae33a961c98"
+  integrity sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA==
 
 "@formatjs/icu-messageformat-parser@3.5.23":
   version "3.5.23"
@@ -379,14 +379,14 @@
   resolved "https://registry.yarnpkg.com/@formatjs/icu-skeleton-parser/-/icu-skeleton-parser-2.1.13.tgz#b51ec5c826b93c34d4e45390a4d32d05c222cf07"
   integrity sha512-IdAJ9NrHn7AF0zqncD9UpxQozTYyJtbwwrZnJMEKVxTcOOXtVkUb2XYTpNOGTAv58NCsk0rjRB9G+i2SvBmGAQ==
 
-"@formatjs/intl@6.1.5":
-  version "6.1.5"
-  resolved "https://registry.yarnpkg.com/@formatjs/intl/-/intl-6.1.5.tgz#ca9beb65b240b697760af90fd7d91f97b81e0bc2"
-  integrity sha512-WicSXzsz4wO1ksJb6Pp9a+vdOpIkidcEm8ldVtXkqFoMB/o/ETEikyPeCFgTVuSTLBb7ZNJ3ZLKXSQ/X/0+BAg==
+"@formatjs/intl@6.2.3":
+  version "6.2.3"
+  resolved "https://registry.yarnpkg.com/@formatjs/intl/-/intl-6.2.3.tgz#561e38e61c2e4aecfdd77033d66a2eae61141a74"
+  integrity sha512-xvKVZ+qPcl71oWeiHETCiUCoYioxzXkG+qhiFyW+t20za1jb7NvyeQtYifCY2O8LFkb2qydfSXl+aqu1943bsw==
   dependencies:
-    "@formatjs/fast-memoize" "3.1.7"
+    "@formatjs/fast-memoize" "3.1.8"
     "@formatjs/icu-messageformat-parser" "3.5.23"
-    intl-messageformat "12.1.5"
+    intl-messageformat "13.0.0"
 
 "@internationalized/date@^3.12.4":
   version "3.12.4"
@@ -1766,12 +1766,12 @@ inline-style-parser@0.2.9:
   resolved "https://registry.yarnpkg.com/inline-style-parser/-/inline-style-parser-0.2.9.tgz#148d759a4b8677a560a1d3e185e6db7f6be57652"
   integrity sha512-IttN8BqKLxzUrnTqHI+/hwAJQItBAUjdoHERCDv+oOuX48VP6bzW8+QjOXSfoevzq3YrYAwX1uLHp8TqO9yIeg==
 
-intl-messageformat@12.1.5:
-  version "12.1.5"
-  resolved "https://registry.yarnpkg.com/intl-messageformat/-/intl-messageformat-12.1.5.tgz#1b902dd7f68764c69318a7afe363cbc34b426486"
-  integrity sha512-quhcDFAxy4wr/GrgWgmMjuegoedNUIxGNLORfXgDgdjuv8cBM88ClLTLXmfYC1roMSR1PPc55yUEkpJ5m67W2g==
+intl-messageformat@13.0.0:
+  version "13.0.0"
+  resolved "https://registry.yarnpkg.com/intl-messageformat/-/intl-messageformat-13.0.0.tgz#00387c7b38aa75df1bb16957a64240e88a51f4ce"
+  integrity sha512-vsGvnD+9LZNd069hpMX8kOQKFQLcoRoFhnO9bTtDUIG1oaBN1/zhk2XxmDZaEZKO0VTazCfB3MK3P6YL7B3Qrg==
   dependencies:
-    "@formatjs/fast-memoize" "3.1.7"
+    "@formatjs/fast-memoize" "3.1.8"
     "@formatjs/icu-messageformat-parser" "3.5.23"
 
 invariant@^2.2.4:
@@ -2511,14 +2511,14 @@ react-fast-compare@^2.0.1:
   resolved "https://registry.yarnpkg.com/react-fast-compare/-/react-fast-compare-2.0.4.tgz#e84b4d455b0fec113e0402c329352715196f81f9"
   integrity sha512-suNP+J1VU1MWFKcyt7RtjiSWUjvidmQSlqu+eHslq+342xCbGTYmC0mEhPCOHxlW0CywylOC1u2DFAT+bv4dBw==
 
-react-intl@^12.1.7:
-  version "12.1.7"
-  resolved "https://registry.yarnpkg.com/react-intl/-/react-intl-12.1.7.tgz#fb24e2fe107acb070903a44a6dbb68cb7e749974"
-  integrity sha512-DKPrDYGQfQpyW8g8dbEPd6abvinwHPw85LcAT6nmd8+kzexea5egLQu6KZTEGDgP+3ap8dn+sX3JTuS7v0xD4g==
+react-intl@^13.0.0:
+  version "13.0.0"
+  resolved "https://registry.yarnpkg.com/react-intl/-/react-intl-13.0.0.tgz#6c09da1660728dfdb15e3e2e654156d937cc9260"
+  integrity sha512-JWHmE/nY69LAQ82EZJVRgZLmohP5SzwLjK28sGxAMx+qoUGiGMGeRpScyaYHx+qAt0SnWnIZIGv/CiFNoBWz4w==
   dependencies:
     "@formatjs/icu-messageformat-parser" "3.5.23"
-    "@formatjs/intl" "6.1.5"
-    intl-messageformat "12.1.5"
+    "@formatjs/intl" "6.2.3"
+    intl-messageformat "13.0.0"
 
 react-is@^16.13.1, react-is@^16.3.2, react-is@^16.7.0:
   version "16.13.1"
